@@ -501,6 +501,8 @@ public sealed class AdminApiClient(HttpClient http)
             parameters.Add($"userId={filter.UserId.Value}");
         if (filter.GroupId.HasValue)
             parameters.Add($"groupId={filter.GroupId.Value}");
+        parameters.Add($"showAdmins={filter.ShowAdmins.ToString().ToLowerInvariant()}");
+        parameters.Add($"showUsers={filter.ShowUsers.ToString().ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(filter.Search))
             parameters.Add($"search={Uri.EscapeDataString(filter.Search)}");
         return $"{path}?{string.Join("&", parameters)}";
@@ -966,7 +968,9 @@ public sealed record AdminActivityFilter(
     string? Action = null,
     Guid? UserId = null,
     Guid? GroupId = null,
-    string? Search = null);
+    string? Search = null,
+    bool ShowAdmins = true,
+    bool ShowUsers = true);
 public sealed record AdminPolicy(Guid Id, string PolicyName, string PolicyType, bool IsEnforced, string RulesJson);
 public sealed class AdminPolicyForm { public string PolicyName { get; set; } = ""; public string PolicyType { get; set; } = "Authentication"; public bool IsEnforced { get; set; } = true; public string RulesJson { get; set; } = "{}"; }
 public sealed record AdminRole(string Id, string Name, string Description);

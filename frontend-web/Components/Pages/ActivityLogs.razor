@@ -5,7 +5,7 @@
 <PageTitle>Activity Logs – Safe Passage</PageTitle>
 <div class="sp-page-header">
     <h1 class="sp-page-title">Activity Logs</h1>
-    <p class="sp-page-subtitle">Filter account activity by date, action, user, and group, and review activity counts for the selected period.</p>
+    <p class="sp-page-subtitle">Filter account activity by date, role, action, and group, and review activity counts for the selected period.</p>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Error))
@@ -44,15 +44,11 @@
                 }
             </select>
         </label>
-        <label>User
-            <select @bind="UserId">
-                <option value="">All users</option>
-                @foreach (var user in FilterOptions?.Users ?? [])
-                {
-                    <option value="@user.Id">@(user.FullName ?? user.Username) (@user.Username)</option>
-                }
-            </select>
-        </label>
+        <div class="audit-role-filter" role="group" aria-label="Filter activity by role">
+            <span>Role</span>
+            <label><input type="checkbox" checked="@ShowAdmins" @onchange="SetShowAdmins" /> Admin</label>
+            <label><input type="checkbox" checked="@ShowUsers" @onchange="SetShowUsers" /> User</label>
+        </div>
         <label>Group
             <select @bind="GroupId">
                 <option value="">All groups</option>
@@ -153,6 +149,10 @@ else if (Summary is not null)
     .audit-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
     .audit-filters label{display:grid;gap:5px;color:#64748b;font-size:11px;font-weight:650}
     .audit-filters input,.audit-filters select{min-width:0;width:100%;border:1px solid #cbd5dc;border-radius:5px;padding:8px 9px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:12px}
+    .audit-filters .audit-role-filter{display:flex;align-items:center;align-content:center;gap:12px;flex-wrap:wrap;color:#64748b;font-size:11px;font-weight:650}
+    .audit-role-filter>span{flex:0 0 100%}
+    .audit-filters .audit-role-filter label{display:flex;align-items:center;gap:5px;cursor:pointer}
+    .audit-filters .audit-role-filter input{width:auto;margin:0;accent-color:#087f75}
     .audit-filters .audit-search{grid-column:span 2}
     .audit-filter-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
     .audit-filter-actions button{border:1px solid #cbd5dc;border-radius:5px;padding:8px 12px;font-size:12px;font-weight:650;cursor:pointer}
@@ -208,12 +208,13 @@ else if (Summary is not null)
     private string Month = "";
     private string Status = "";
     private string Action = "";
-    private string UserId = "";
     private string GroupId = "";
     private string Search = "";
     private string SortOrder = "newest";
     private string Error = "";
     private bool Loading = true;
+    private bool ShowAdmins = true;
+    private bool ShowUsers = true;
 
     private IEnumerable<AdminActivity> SortedRows => SortOrder switch
     {
@@ -248,9 +249,36 @@ else if (Summary is not null)
         DateOnly? to = ToDate.HasValue ? DateOnly.FromDateTime(ToDate.Value) : null;
         int? year = int.TryParse(Year, out var parsedYear) ? parsedYear : null;
         int? month = int.TryParse(Month, out var parsedMonth) ? parsedMonth : null;
-        Guid? userId = Guid.TryParse(UserId, out var parsedUserId) ? parsedUserId : null;
         Guid? groupId = Guid.TryParse(GroupId, out var parsedGroupId) ? parsedGroupId : null;
-        return new AdminActivityFilter(from, to, year, month, Status, Action, userId, groupId, Search);
+        return new AdminActivityFilter(
+            FromDate: from,
+            ToDate: to,
+            Year: year,
+            Month: month,
+            Status: Status,
+            Action: Action,
+            GroupId: groupId,
+            Search: Search,
+            ShowAdmins: ShowAdmins,
+            ShowUsers: ShowUsers);
+    }
+
+    private async Task SetShowAdmins(ChangeEventArgs args)
+    {
+        var selected = args.Value is bool value && value;
+        if (!selected && !ShowUsers)
+            return;
+        ShowAdmins = selected;
+        await LoadAsync();
+    }
+
+    private async Task SetShowUsers(ChangeEventArgs args)
+    {
+        var selected = args.Value is bool value && value;
+        if (!selected && !ShowAdmins)
+            return;
+        ShowUsers = selected;
+        await LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -286,10 +314,11 @@ else if (Summary is not null)
         Month = "";
         Status = "";
         Action = "";
-        UserId = "";
         GroupId = "";
         Search = "";
         SortOrder = "newest";
+        ShowAdmins = true;
+        ShowUsers = true;
         await LoadAsync();
     }
 }
