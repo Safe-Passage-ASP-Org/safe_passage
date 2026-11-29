@@ -714,21 +714,25 @@ public sealed class AuthFlowService(
         if (cache is null)
             return [];
 
+        var role = await dbContext.Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => user.Role)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (IsAdministratorRole(role))
+            return [];
+
         var now = DateTimeOffset.UtcNow;
         var sessions = await dbContext.MfaSessions
             .AsNoTracking()
             .Include(session => session.Device)
             .Where(session => session.UserId == userId
                 && session.Status == MfaSessionStatus.Pending
-                && session.ExpiresAt > now
-                && session.User.Role.ToUpper() != "ADMIN"
-                && session.User.Role.ToUpper() != "ADMINISTRATOR"
-                && session.User.Role.ToUpper() != "SUPER ADMIN"
                 && session.Device.Status == DeviceStatus.Active
                 && session.Device.TrustStatus == DeviceTrustStatus.Trusted)
             .ToListAsync(cancellationToken);
 
         var ordered = sessions
+            .Where(session => session.ExpiresAt > now)
             .OrderByDescending(s => !string.IsNullOrWhiteSpace(deviceId) && string.Equals(s.Device.DeviceId, deviceId, StringComparison.Ordinal))
             .ThenByDescending(s => s.CreatedAt)
             .ToList();
@@ -752,6 +756,11 @@ public sealed class AuthFlowService(
 
         return results;
     }
+
+    private static bool IsAdministratorRole(string? role) =>
+        string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
     private sealed record CachedPendingMfa(string SessionToken, MfaRequestContext Context);
 

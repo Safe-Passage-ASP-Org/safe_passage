@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
 using Xunit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -406,6 +407,82 @@ public sealed class AuthFlowServiceTests
         Assert.Single(pending);
         Assert.Equal(loginResult.Response.SessionToken, pending[0].SessionToken);
         Assert.Equal("phone-pull-1", pending[0].DeviceId);
+    }
+
+    [Fact]
+    public async Task GetPendingMfaAsync_QueryTranslatesWithSqlite()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var dbContext = new ApplicationDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+
+        using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "sqlite-pending-user",
+            Email = "sqlite-pending-user@example.com",
+            IsActive = true,
+            IsEmailVerified = true
+        };
+        var passwordHasher = new PasswordHasher<User>();
+        user.PasswordHash = passwordHasher.HashPassword(user, "Password123!");
+        var device = new Device
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            DeviceId = "sqlite-pending-device",
+            DeviceName = "Pixel 9",
+            DeviceType = "Mobile",
+            OS = "Android 15",
+            Status = DeviceStatus.Active,
+            TrustStatus = DeviceTrustStatus.Trusted,
+            SigningPublicKey = ExportPublicKey(signingKey)
+        };
+        dbContext.Users.Add(user);
+        dbContext.Devices.Add(device);
+        dbContext.MfaSessions.Add(new MfaSession
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            DeviceId = device.Id,
+            SessionToken = "sqlite-expired-session-token",
+            Status = MfaSessionStatus.Pending,
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-6),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+        });
+        await dbContext.SaveChangesAsync();
+
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var service = new AuthFlowService(
+            dbContext,
+            passwordHasher,
+            new TestNotificationService(),
+            new JwtTokenService(new JwtSettings
+            {
+                Issuer = "SafePassage.Api",
+                Audience = "SafePassage.Clients",
+                SigningKey = new string('x', 64)
+            }),
+            new SecurityPolicyEvaluator(dbContext),
+            NullLogger<AuthFlowService>.Instance,
+            cache: cache);
+
+        var loginResult = await service.LoginAsync(
+            new LoginRequest { Username = user.Username, Password = "Password123!" },
+            CancellationToken.None);
+        Assert.Equal(AuthFlowFailure.None, loginResult.Failure);
+        Assert.True(loginResult.Response!.MfaRequired);
+
+        var pending = await service.GetPendingMfaAsync(user.Id, null, CancellationToken.None);
+
+        Assert.Single(pending);
+        Assert.Equal(loginResult.Response.SessionToken, pending[0].SessionToken);
+        Assert.Equal("sqlite-pending-device", pending[0].DeviceId);
     }
 
     [Fact]
