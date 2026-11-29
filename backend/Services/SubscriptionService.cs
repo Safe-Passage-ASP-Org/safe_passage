@@ -456,6 +456,7 @@ public sealed class SubscriptionService(
 
         active.Status = SubscriptionStatus.Cancelled;
         active.CancelledAt = now;
+        active.CurrentPeriodEnd = now;
         active.UpdatedAt = now;
         AddActivity(userId, "Subscription Cancelled", $"Cancelled subscription {active.PayPalSubscriptionId}", ActivityLogStatus.Success);
         await dbContext.SaveChangesAsync(cancellationToken);

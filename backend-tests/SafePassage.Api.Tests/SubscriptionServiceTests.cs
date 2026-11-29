@@ -82,7 +82,7 @@ public sealed class SubscriptionServiceTests
     }
 
     [Fact]
-    public async Task CancelSubscriptionAsync_RetainsEntitlementUntilPeriodEnd()
+    public async Task CancelSubscriptionAsync_DropsEntitlementImmediately()
     {
         await using var db = CreateDbContext();
         var user = SeedUser(db);
@@ -105,8 +105,12 @@ public sealed class SubscriptionServiceTests
         var cancelled = await service.CancelSubscriptionAsync(user.Id, "Testing");
         Assert.Equal(SubscriptionFailure.None, cancelled.Failure);
         Assert.Equal("Cancelled", cancelled.Data!.Status);
-        Assert.True(cancelled.Data.HasActiveEntitlement);
-        Assert.True(cancelled.Data.CancelAtPeriodEnd);
+        Assert.False(cancelled.Data.HasActiveEntitlement);
+        Assert.False(cancelled.Data.CancelAtPeriodEnd);
+
+        var entitlements = await service.GetUserEntitlementsAsync(user.Id);
+        Assert.Equal("free", entitlements.PlanCode);
+        Assert.False(entitlements.IsPro);
     }
 
     [Fact]

@@ -42,13 +42,13 @@ else
             <div class="sub-section-title">Current Plan</div>
             <div class="sub-current-header">
                 <div>
-                    <div class="sub-plan-name">@(Current?.PlanName ?? "Free")</div>
+                    <div class="sub-plan-name">@(Current?.HasActiveEntitlement == true ? Current.PlanName : "Free")</div>
                     @if (!string.IsNullOrWhiteSpace(Current?.PayPalSubscriptionId))
                     {
                         <div class="sub-meta">Reference ID: <code>@Current.PayPalSubscriptionId</code></div>
                     }
                 </div>
-                <span class="sub-status-badge @GetStatusClass(Current?.Status)">@FormatStatus(Current?.Status)</span>
+                <span class="sub-status-badge @GetStatusClass(Current?.HasActiveEntitlement == true ? Current.Status : "Free")">@FormatStatus(Current?.HasActiveEntitlement == true ? Current.Status : "Free")</span>
             </div>
 
             @if (Current?.HasActiveEntitlement == true)
@@ -57,7 +57,7 @@ else
                     @if (Current.CurrentPeriodEnd.HasValue)
                     {
                         <div>
-                            <strong>@(Current.CancelAtPeriodEnd ? "Active until:" : "Next billing date:")</strong>
+                            <strong>@(Current.CancelAtPeriodEnd ? "Active until:" : "Next billing date / effective date:")</strong>
                             @Current.CurrentPeriodEnd.Value.ToLocalTime().ToString("MMM dd, yyyy")
                         </div>
                     }
@@ -533,7 +533,7 @@ else
         {
             Current = await Api.CancelSubscriptionAsync("Cancelled by user in Web Portal");
             History = await Api.GetSubscriptionHistoryAsync();
-            SuccessMessage = "Your subscription has been cancelled. Access remains active until the end of the current billing period.";
+            SuccessMessage = "Your subscription has been cancelled and you are now on the Free tier.";
         }
         catch (Exception ex)
         {
