@@ -1,6 +1,6 @@
 # Backend email activation setup
 
-Account invitations are sent through SMTP. Configure the mail server and sender using .NET user-secrets for local development or a secret manager/environment variables for deployment. Do not commit SMTP credentials.
+Account invitations and administrator OTP emails use SMTP, Brevo, or Resend. Configure a provider using .NET user-secrets for local development or a secret manager/environment variables for deployment. Do not commit email provider credentials.
 
 From the `backend` directory, set the SMTP values:
 
@@ -16,6 +16,8 @@ dotnet user-secrets set "Smtp:Password" "your-smtp-password"
 Set `AccountActivation:PublicUrl` to the reachable web portal URL ending in `/activate`. Development defaults to `http://localhost:5092/activate`; deployment URLs must use HTTPS. The configured SMTP server must support STARTTLS when `EnableSsl` is enabled.
 
 Administrator web sign-in uses only a 6-digit OTP sent to the administrator's verified email. The code remains valid for 7 days, can be reused for administrator sign-ins until it expires or a new code is requested, and signs the administrator in directly without mobile approval. Administrators cannot use user/mobile sign-in; mobile approvals remain for regular users. Email OTPs are sent only to active administrators with verified email addresses.
+
+The admin OTP endpoint returns `503 Service Unavailable` when no email provider is configured or a send fails; check the API logs for provider details. For deployment, configure either `Smtp__Host` and `Smtp__FromAddress` (plus credentials if required), `Brevo__ApiKey` and `Brevo__FromAddress` (or `Smtp__FromAddress`), or `Resend__ApiKey`.
 
 Application autofill passwords and user vault passwords/2FA seeds are encrypted in the API database with AES-GCM. Set a stable `ApplicationCredentials:EncryptionKey` secret in every API environment (the JWT signing key is used as a fallback); changing the encryption key makes existing saved secrets unreadable. Websites submitted through a user's vault remain pending until an administrator verifies them. The extension only receives credentials or a generated TOTP code after mobile approval and site verification.
 

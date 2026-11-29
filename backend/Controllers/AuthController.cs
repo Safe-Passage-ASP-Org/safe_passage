@@ -613,17 +613,27 @@ public sealed class AuthController(
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> SendAdminLoginOtp(
         [FromBody] AdminLoginEmailRequest request,
         CancellationToken cancellationToken)
     {
+        var email = request.Email?.Trim();
+        if (!string.IsNullOrWhiteSpace(email) && email.Length <= 320 && email.Contains('@')
+            && !IsEmailDeliveryConfigured())
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Email delivery is not configured",
+                detail: "Configure SMTP, Brevo, or Resend for the API, then try again.");
+        }
+
         var ipKey = "admin-email-login-ip:" + (HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
         cache.TryGetValue(ipKey, out int requestCount);
         if (requestCount >= 10)
             return Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many requests", detail: "Please wait before requesting another verification code.");
         cache.Set(ipKey, requestCount + 1, TimeSpan.FromHours(1));
 
-        var email = request.Email?.Trim();
         if (!string.IsNullOrWhiteSpace(email) && email.Length <= 320 && email.Contains('@'))
         {
             var emailKey = "admin-email-otp-throttle:" + Convert.ToHexString(
@@ -638,11 +648,27 @@ public sealed class AuthController(
                 catch (Exception exception) when (exception is EmailDeliveryException or InvalidOperationException)
                 {
                     logger.LogError(exception, "Could not deliver an administrator OTP email.");
+                    return Problem(
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        title: "Email delivery failed",
+                        detail: "The verification code could not be sent. Check the API email provider configuration and try again.");
                 }
             }
         }
 
         return Accepted(new { message = "If this address belongs to an active administrator, a 6-digit verification code will be sent." });
+    }
+
+    private bool IsEmailDeliveryConfigured()
+    {
+        var smtpFromAddress = configuration["Smtp:FromAddress"];
+        var hasSmtp = !string.IsNullOrWhiteSpace(configuration["Smtp:Host"])
+            && !string.IsNullOrWhiteSpace(smtpFromAddress);
+        var hasBrevo = !string.IsNullOrWhiteSpace(configuration["Brevo:ApiKey"])
+            && !string.IsNullOrWhiteSpace(configuration["Brevo:FromAddress"] ?? smtpFromAddress);
+        var hasResend = !string.IsNullOrWhiteSpace(configuration["Resend:ApiKey"]);
+
+        return hasSmtp || hasBrevo || hasResend;
     }
 
     /// <summary>Verifies an administrator's 6-digit email OTP and signs them in.</summary>
