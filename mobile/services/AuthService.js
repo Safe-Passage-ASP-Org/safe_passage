@@ -105,6 +105,30 @@ export async function getToken() {
 }
 
 /**
+ * Checks the stored session with the API. A revoked or expired token receives 401
+ * and is cleared; network errors leave the session intact for the next retry.
+ * @returns {Promise<boolean>}
+ */
+export async function validateSession() {
+  const token = await getToken();
+  if (!token) return false;
+
+  try {
+    const response = await fetch(`${BASE_URL}/api/profile`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (response.status === 401) {
+      await logout();
+      return false;
+    }
+  } catch {
+    // Keep the session during a temporary network outage and retry later.
+  }
+
+  return true;
+}
+
+/**
  * Clears the stored JWT token from SecureStore (logout).
  */
 export async function logout() {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Text, View } from 'react-native';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -18,7 +18,7 @@ import SettingsScreen from './screens/SettingsScreen';
 import NotificationsScreen from './screens/NotificationsScreen';
 
 // Services
-import { getToken } from './services/AuthService';
+import { getToken, logout, validateSession } from './services/AuthService';
 import { setMfaRequestHandler, startMfaRealtime, stopMfaRealtime } from './services/RealtimeService';
 import { navigationRef } from './services/NavigationService';
 
@@ -68,6 +68,7 @@ const AppTheme = {
 
 export default function App() {
   const [restoredSession, setRestoredSession] = useState(null);
+  const [sessionNavigatorKey, setSessionNavigatorKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -92,14 +93,45 @@ export default function App() {
     });
     (async () => {
       const token = await getToken();
+      const sessionValid = token ? await validateSession() : false;
       if (!active) return;
-      setRestoredSession(Boolean(token));
-      if (token) await startMfaRealtime();
+      setRestoredSession(Boolean(token && sessionValid));
+      if (token && sessionValid) await startMfaRealtime();
     })();
     return () => {
       active = false;
       notificationSubscription.remove();
       stopMfaRealtime();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const checkSession = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        if (!await getToken()) return;
+        if (await validateSession()) return;
+        await logout();
+        await stopMfaRealtime();
+        if (!active) return;
+        setRestoredSession(false);
+        setSessionNavigatorKey((key) => key + 1);
+      } finally {
+        checking = false;
+      }
+    };
+
+    const interval = setInterval(checkSession, 15000);
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkSession();
+    });
+    return () => {
+      active = false;
+      clearInterval(interval);
+      appStateSubscription.remove();
     };
   }, []);
 
@@ -119,7 +151,7 @@ export default function App() {
   return (
     <NavigationContainer theme={AppTheme} ref={navigationRef}>
       <StatusBar style="light" />
-      <Stack.Navigator initialRouteName={restoredSession ? 'Main' : 'Login'} screenOptions={{ headerShown: false }}>
+      <Stack.Navigator key={sessionNavigatorKey} initialRouteName={restoredSession ? 'Main' : 'Login'} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Login"       component={LoginScreen} />
         <Stack.Screen
           name="DeviceEnrollment"
