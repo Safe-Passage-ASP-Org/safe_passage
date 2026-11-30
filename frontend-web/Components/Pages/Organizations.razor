@@ -1,0 +1,224 @@
+@page "/organizations"
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Organizations – Safe Passage</PageTitle>
+
+<div class="sp-page-header">
+    <div>
+        <h1 class="sp-page-title">Organizations</h1>
+        <p class="sp-page-subtitle">Organizations and invitations available to your account.</p>
+    </div>
+    @if (Api.IsAdministrator)
+    {
+        <button class="org-primary" type="button" @onclick="OpenCreate" disabled="@Loading">＋ Create organization</button>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <div class="org-alert" role="alert">@Error
+        @if (Error.Contains("Pro", StringComparison.OrdinalIgnoreCase))
+        {
+            <a href="/subscription">View Pro plans</a>
+        }
+        <button type="button" @onclick="LoadAsync">Try again</button>
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(Notice))
+{
+    <div class="org-notice" role="status">@Notice</div>
+}
+
+@if (Loading)
+{
+    <section class="sp-card org-state" role="status">Loading organizations…</section>
+}
+else if (OrganizationItems.Count == 0)
+{
+    <section class="sp-card org-state">
+        <strong>No organizations yet</strong>
+        <span>Organizations you own, belong to, or are invited to will appear here.</span>
+    </section>
+}
+else
+{
+    <section class="org-grid" aria-label="Organizations">
+        @foreach (var organization in OrganizationItems)
+        {
+            var invited = organization.MembershipStatus == "Invited";
+            <article class="sp-card org-card">
+                <div class="org-card-heading">
+                    <div>
+                        <h2>@organization.Name</h2>
+                        <p>@(string.IsNullOrWhiteSpace(organization.Description) ? "No description" : organization.Description)</p>
+                    </div>
+                    <span class="org-badge @(invited ? "pending" : organization.IsActive ? "" : "archived")">@(invited ? "Invitation" : !organization.IsActive ? "Archived" : organization.MembershipRole ?? "Administrator")</span>
+                </div>
+                <div class="org-card-meta">
+                    @if (invited)
+                    {
+                        <span>Invited @organization.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</span>
+                    }
+                    else
+                    {
+                        <span>@organization.ActiveMemberCount active member@(organization.ActiveMemberCount == 1 ? "" : "s")</span>
+                        <span>Created @organization.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</span>
+                    }
+                </div>
+                @if (invited)
+                {
+                    <div class="org-actions">
+                        <button type="button" class="org-primary" @onclick="() => RespondToInvitationAsync(organization, true)" disabled="@Busy">Accept invitation</button>
+                        <button type="button" class="org-secondary" @onclick="() => RespondToInvitationAsync(organization, false)" disabled="@Busy">Decline</button>
+                    </div>
+                }
+                else
+                {
+                    <a class="org-open" href="@($"/organizations/{organization.Id}")">View organization <span aria-hidden="true">→</span></a>
+                }
+            </article>
+        }
+    </section>
+}
+
+@if (CreateOpen)
+{
+    <div class="org-backdrop" @onclick="CloseCreate">
+        <section class="org-modal" role="dialog" aria-modal="true" aria-labelledby="create-org-title" @onclick:stopPropagation="true">
+            <header><div><small>ORGANIZATION</small><h2 id="create-org-title">Create organization</h2></div><button type="button" class="org-close" aria-label="Close" @onclick="CloseCreate">×</button></header>
+            <p class="org-help">Find an active account by username or email to receive initial ownership.</p>
+            <form @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault>
+                <label>Name<input @bind="DraftName" required maxlength="120" /></label>
+                <label>Description<textarea @bind="DraftDescription" maxlength="1000" rows="3"></textarea></label>
+                <label>Initial owner username or email<input @bind="DraftOwnerIdentifier" @bind:event="oninput" maxlength="320" required /></label>
+                <button type="button" class="org-secondary" @onclick="ResolveOwnerAsync" disabled="@(LookingUpOwner || Saving)">@(LookingUpOwner ? "Finding account…" : "Find account")</button>
+                @if (SelectedOwner is not null)
+                {
+                    <div class="org-notice" role="status">Owner: @(SelectedOwner.FullName ?? SelectedOwner.Username) · @SelectedOwner.Email</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(OwnerLookupError)) { <div class="org-alert" role="alert">@OwnerLookupError</div> }
+                @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="org-alert" role="alert">@FormError</div> }
+                <footer><button type="button" class="org-secondary" @onclick="CloseCreate" disabled="@Saving">Cancel</button><button type="submit" class="org-primary" disabled="@(Saving || SelectedOwner is null)">@(Saving ? "Creating…" : "Create organization")</button></footer>
+            </form>
+        </section>
+    </div>
+}
+
+<style>
+    .sp-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.org-card{padding:18px;display:grid;gap:16px}.org-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.org-card h2{margin:0 0 6px;color:var(--sp-text-primary);font-size:16px}.org-card p{margin:0;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-badge{flex:0 0 auto;border-radius:99px;padding:5px 9px;background:#e6f5ef;color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-badge.pending{background:#fff4d6;color:#8a5b00}.org-badge.archived{background:#e2e8f0;color:#475569}.org-card-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#64748b;font-size:11px}.org-open{display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid #e9eef0;color:#087f75;text-decoration:none;font-size:12px;font-weight:650}.org-state{display:grid;gap:6px;padding:26px;color:#64748b;font-size:13px}.org-state strong{color:var(--sp-text-primary)}.org-alert,.org-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-alert{background:#fcecea;color:#9d332b}.org-alert button{margin-left:8px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.org-notice{background:#edf7f2;color:#087f5b}.org-primary,.org-secondary{border:0;border-radius:5px;padding:9px 13px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-primary{background:#087f75;color:#fff}.org-secondary{background:#f1f5f9;color:#334155}.org-primary:disabled,.org-secondary:disabled{opacity:.55;cursor:wait}.org-actions{display:flex;gap:8px}.org-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a80}.org-modal{background:var(--sp-bg-card);color:var(--sp-text-primary);width:min(100%,480px);max-height:90vh;overflow:auto;border-radius:9px;padding:24px;box-shadow:0 20px 60px #0f172a40}.org-modal header{display:flex;justify-content:space-between;margin-bottom:14px}.org-modal header small{font-size:10px;color:#087f75;font-weight:700}.org-modal h2{font-size:20px;margin:5px 0}.org-help{color:var(--sp-text-secondary);font-size:12px}.org-close{border:0;background:none;color:#64748b;font-size:24px;cursor:pointer}.org-modal form{display:grid;gap:13px}.org-modal label{display:grid;gap:6px;color:var(--sp-text-secondary);font-size:12px;font-weight:650}.org-modal input,.org-modal textarea,.org-modal select{width:100%;border:1px solid var(--sp-topbar-border);border-radius:5px;padding:10px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:13px}.org-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}@@media(max-width:560px){.sp-page-header{display:grid}.org-card-heading{display:grid}.org-actions{flex-wrap:wrap}}
+</style>
+
+@code {
+    private List<OrganizationSummary> OrganizationItems = [];
+    private bool Loading = true;
+    private bool Busy;
+    private bool Saving;
+    private bool LookingUpOwner;
+    private bool CreateOpen;
+    private string DraftName = "";
+    private string DraftDescription = "";
+    private string _draftOwnerIdentifier = "";
+    private string DraftOwnerIdentifier
+    {
+        get => _draftOwnerIdentifier;
+        set
+        {
+            if (_draftOwnerIdentifier == value) return;
+            _draftOwnerIdentifier = value;
+            SelectedOwner = null;
+            OwnerLookupError = "";
+        }
+    }
+    private OrganizationUserLookup? SelectedOwner;
+    private string OwnerLookupError = "";
+    private string Error = "";
+    private string Notice = "";
+    private string FormError = "";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Error = "";
+        try { OrganizationItems = await Api.GetOrganizationsAsync(); }
+        catch (Exception exception)
+        {
+            OrganizationItems = [];
+            Error = exception.Message;
+        }
+        finally { Loading = false; }
+    }
+
+    private void OpenCreate()
+    {
+        DraftName = "";
+        DraftDescription = "";
+        DraftOwnerIdentifier = "";
+        SelectedOwner = null;
+        OwnerLookupError = "";
+        FormError = "";
+        CreateOpen = true;
+    }
+
+    private void CloseCreate()
+    {
+        if (!Saving) CreateOpen = false;
+    }
+
+    private async Task CreateOrganizationAsync()
+    {
+        if (Saving) return;
+        if (SelectedOwner is null)
+        {
+            FormError = "Find an active account to receive initial ownership.";
+            return;
+        }
+        Saving = true;
+        FormError = "";
+        try
+        {
+            await Api.CreateOrganizationAsync(DraftName, DraftDescription, SelectedOwner.UserId);
+            CreateOpen = false;
+            Notice = "Organization created.";
+            await LoadAsync();
+        }
+        catch (Exception exception) { FormError = exception.Message; }
+        finally { Saving = false; }
+    }
+
+    private async Task ResolveOwnerAsync()
+    {
+        if (LookingUpOwner || Saving) return;
+        if (string.IsNullOrWhiteSpace(DraftOwnerIdentifier))
+        {
+            OwnerLookupError = "Enter a username or email address.";
+            return;
+        }
+
+        LookingUpOwner = true;
+        OwnerLookupError = "";
+        SelectedOwner = null;
+        try { SelectedOwner = await Api.LookupOrganizationUserAsync(DraftOwnerIdentifier); }
+        catch (Exception exception) { OwnerLookupError = exception.Message; }
+        finally { LookingUpOwner = false; }
+    }
+
+    private async Task RespondToInvitationAsync(OrganizationSummary organization, bool accept)
+    {
+        if (Busy) return;
+        Busy = true;
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.RespondToOrganizationInvitationAsync(organization.Id, accept);
+            Notice = accept ? $"You joined {organization.Name}." : $"Invitation to {organization.Name} declined.";
+            await LoadAsync();
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; }
+    }
+}
