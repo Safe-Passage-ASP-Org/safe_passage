@@ -662,6 +662,73 @@ namespace SafePassage.Api.Data.Migrations
                     b.ToTable("Groups");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.Organization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasDefaultValue(true)
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "CreatedAt");
+
+                    b.ToTable("Organizations");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.OrganizationMembership", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("JoinedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("OrganizationId", "UserId");
+
+                    b.HasIndex("OrganizationId", "Status");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("OrganizationMemberships", table =>
+                        {
+                            table.HasCheckConstraint("CK_OrganizationMemberships_Role", "\"Role\" IN ('Owner', 'Manager', 'Member')");
+                            table.HasCheckConstraint("CK_OrganizationMemberships_Status", "\"Status\" IN ('Invited', 'Active', 'Revoked')");
+                        });
+                });
+
             modelBuilder.Entity("SafePassage.Api.Models.MfaSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -840,6 +907,25 @@ namespace SafePassage.Api.Data.Migrations
                     b.HasIndex("GroupId");
 
                     b.ToTable("UserGroups");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.OrganizationMembership", b =>
+                {
+                    b.HasOne("SafePassage.Api.Models.Organization", "Organization")
+                        .WithMany("Memberships")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SafePassage.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SafePassage.Api.Models.VaultSite", b =>
@@ -1085,6 +1171,11 @@ namespace SafePassage.Api.Data.Migrations
                     b.Navigation("ApplicationAccess");
 
                     b.Navigation("UserGroups");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.Organization", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("SafePassage.Api.Models.User", b =>

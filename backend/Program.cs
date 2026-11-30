@@ -606,6 +606,35 @@ using (var scope = app.Services.CreateScope())
                 """;
             notificationCmd.ExecuteNonQuery();
 
+            using var organizationCmd = conn.CreateCommand();
+            organizationCmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS "Organizations" (
+                    "Id" uuid PRIMARY KEY,
+                    "Name" character varying(120) NOT NULL,
+                    "Description" character varying(1000) NULL,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    "IsActive" boolean NOT NULL DEFAULT true
+                );
+                CREATE INDEX IF NOT EXISTS "IX_Organizations_IsActive_CreatedAt"
+                    ON "Organizations" ("IsActive", "CreatedAt");
+                CREATE TABLE IF NOT EXISTS "OrganizationMemberships" (
+                    "OrganizationId" uuid NOT NULL REFERENCES "Organizations" ("Id") ON DELETE CASCADE,
+                    "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,
+                    "Role" character varying(32) NOT NULL,
+                    "Status" character varying(32) NOT NULL,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    "JoinedAt" timestamp with time zone NULL,
+                    CONSTRAINT "PK_OrganizationMemberships" PRIMARY KEY ("OrganizationId", "UserId"),
+                    CONSTRAINT "CK_OrganizationMemberships_Role" CHECK ("Role" IN ('Owner', 'Manager', 'Member')),
+                    CONSTRAINT "CK_OrganizationMemberships_Status" CHECK ("Status" IN ('Invited', 'Active', 'Revoked'))
+                );
+                CREATE INDEX IF NOT EXISTS "IX_OrganizationMemberships_UserId_Status"
+                    ON "OrganizationMemberships" ("UserId", "Status");
+                CREATE INDEX IF NOT EXISTS "IX_OrganizationMemberships_OrganizationId_Status"
+                    ON "OrganizationMemberships" ("OrganizationId", "Status");
+                """;
+            organizationCmd.ExecuteNonQuery();
+
             using var adminLoginTokenCmd = conn.CreateCommand();
             adminLoginTokenCmd.CommandText = """
                 CREATE TABLE IF NOT EXISTS "AdminEmailChangeTokens" (

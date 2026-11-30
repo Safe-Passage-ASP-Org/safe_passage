@@ -14,6 +14,8 @@ public sealed class ApplicationDbContext(
     public DbSet<AdminEmailChangeToken> AdminEmailChangeTokens => Set<AdminEmailChangeToken>();
     public DbSet<BackupEmailVerificationToken> BackupEmailVerificationTokens => Set<BackupEmailVerificationToken>();
     public DbSet<Group> Groups => Set<Group>();
+    public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<OrganizationMembership> OrganizationMemberships => Set<OrganizationMembership>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Application> Applications => Set<Application>();
     public DbSet<SecurityPolicy> SecurityPolicies => Set<SecurityPolicy>();
@@ -301,6 +303,47 @@ public sealed class ApplicationDbContext(
                 .HasForeignKey(link => link.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(link => link.Group).WithMany(group => group.UserGroups)
                 .HasForeignKey(link => link.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Organization>(entity =>
+        {
+            entity.HasKey(organization => organization.Id);
+            entity.HasIndex(organization => new { organization.IsActive, organization.CreatedAt });
+            entity.Property(organization => organization.Name).HasMaxLength(120).IsRequired();
+            entity.Property(organization => organization.Description).HasMaxLength(1000);
+            entity.Property(organization => organization.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<OrganizationMembership>(entity =>
+        {
+            entity.HasKey(membership => new { membership.OrganizationId, membership.UserId });
+            entity.HasIndex(membership => new { membership.UserId, membership.Status });
+            entity.HasIndex(membership => new { membership.OrganizationId, membership.Status });
+            entity.Property(membership => membership.Role)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+            entity.Property(membership => membership.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+            entity.HasOne(membership => membership.Organization)
+                .WithMany(organization => organization.Memberships)
+                .HasForeignKey(membership => membership.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(membership => membership.User)
+                .WithMany()
+                .HasForeignKey(membership => membership.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_OrganizationMemberships_Role",
+                    "\"Role\" IN ('Owner', 'Manager', 'Member')");
+                table.HasCheckConstraint(
+                    "CK_OrganizationMemberships_Status",
+                    "\"Status\" IN ('Invited', 'Active', 'Revoked')");
+            });
         });
 
         modelBuilder.Entity<Device>(entity =>
