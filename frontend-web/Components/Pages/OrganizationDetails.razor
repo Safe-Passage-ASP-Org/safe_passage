@@ -1,0 +1,357 @@
+@page "/organizations/{OrganizationId:guid}"
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@(Organization?.Name ?? "Organization") – Safe Passage</PageTitle>
+
+<p class="org-detail-back"><a href="/organizations">← Organizations</a></p>
+@if (Loading)
+{
+    <section class="sp-card org-detail-state" role="status">Loading organization…</section>
+}
+else if (!string.IsNullOrWhiteSpace(Error) && Organization is null)
+{
+    <div class="org-detail-alert" role="alert">@Error <a href="/organizations">Return to organizations</a></div>
+}
+else if (Organization is not null)
+{
+    <div class="sp-page-header org-detail-header">
+        <div>
+            <div class="org-detail-kicker">ORGANIZATION</div>
+            <h1 class="sp-page-title">@Organization.Name</h1>
+            <p class="sp-page-subtitle">@(string.IsNullOrWhiteSpace(Organization.Description) ? "No description provided." : Organization.Description)</p>
+        </div>
+        @if (CanEdit && Organization.IsActive)
+        {
+            <div class="org-detail-actions">
+                <button type="button" class="org-detail-secondary" @onclick="OpenEdit">Edit details</button>
+                <button type="button" class="org-detail-danger" @onclick="() => ConfirmArchive = !ConfirmArchive" disabled="@Busy">Deactivate</button>
+            </div>
+        }
+    </div>
+
+    @if (!Organization.IsActive)
+    {
+        <div class="org-detail-alert" role="status">This organization is archived. Membership history is retained.</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Error)) { <div class="org-detail-alert" role="alert">@Error</div> }
+    @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="org-detail-notice" role="status">@Notice</div> }
+
+    @if (ConfirmArchive)
+    {
+        <div class="org-confirm" role="alertdialog" aria-label="Confirm organization deactivation">
+            <span>Deactivate @Organization.Name? Members will lose access, but membership records will be retained.</span>
+            <button type="button" class="org-detail-danger" @onclick="DeactivateAsync" disabled="@Busy">@(Busy ? "Deactivating…" : "Confirm deactivation")</button>
+            <button type="button" class="org-detail-secondary" @onclick="() => ConfirmArchive = false" disabled="@Busy">Cancel</button>
+        </div>
+    }
+
+    <section class="sp-card org-overview">
+        <div><span>Active members</span><strong>@Organization.ActiveMemberCount</strong></div>
+        <div><span>Your role</span><strong>@(Organization.MembershipRole ?? (Api.IsAdministrator ? "Platform administrator" : "Member"))</strong></div>
+        <div><span>Created</span><strong>@Organization.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</strong></div>
+    </section>
+
+    @if (CanInvite && Organization.IsActive)
+    {
+        <section class="sp-card org-invite-card">
+            <div><h2>Invite a member</h2><p>Invited users must accept before they can access this organization.</p></div>
+            <form @onsubmit="InviteAsync" @onsubmit:preventDefault>
+                @if (Api.IsAdministrator && ActiveUsers.Any())
+                {
+                    <label>Active account
+                        <select @bind="SelectedInviteUserId" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var user in ActiveUsers)
+                            {
+                                <option value="@user.Id">@(user.FullName ?? user.Username) · @user.Email</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else
+                {
+                    <label>User ID<input @bind="InviteUserIdText" maxlength="36" placeholder="Paste the user's Safe Passage ID" required /></label>
+                    <small class="org-detail-help">Enter the ID for an existing active Safe Passage account.</small>
+                }
+                @if (CanAssignRoles)
+                {
+                    <label>Role<select @bind="InviteRole"><option>Member</option><option>Manager</option><option>Owner</option></select></label>
+                }
+                else
+                {
+                    <input type="hidden" value="Member" />
+                }
+                <button type="submit" class="org-detail-primary" disabled="@Busy">@(Busy ? "Sending…" : "Send invitation")</button>
+            </form>
+        </section>
+    }
+
+    <section class="sp-card org-members-card">
+        <div class="org-members-heading"><div><h2>Members</h2><p>Active members@(CanSeeInvitations ? " and pending invitations" : "")</p></div><span>@Members.Count</span></div>
+        @if (MembersLoading)
+        {
+            <div class="org-detail-state" role="status">Loading members…</div>
+        }
+        else if (Members.Count == 0)
+        {
+            <div class="org-detail-state">No members to show.</div>
+        }
+        else
+        {
+            <div class="org-member-scroll"><table class="org-member-table">
+                <thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Joined / invited</th>@if (CanManageMembers && Organization.IsActive) { <th>Actions</th> }</tr></thead>
+                <tbody>
+                    @foreach (var member in Members)
+                    {
+                        <tr>
+                            <td><strong>@(member.FullName ?? member.Username)</strong><small>@member.Username</small></td>
+                            <td>
+                                @if (CanAssignRoles && Organization.IsActive && member.Status == "Active")
+                                {
+                                    <select aria-label="Role for @member.Username" value="@RoleDraftFor(member)" @onchange="args => SetRoleDraft(member.UserId, args.Value?.ToString())">
+                                        <option>Member</option><option>Manager</option><option>Owner</option>
+                                    </select>
+                                }
+                                else { @member.Role }
+                            </td>
+                            <td><span class="org-member-status @(member.Status == "Invited" ? "pending" : "")">@member.Status</span></td>
+                            <td>@((member.JoinedAt ?? member.CreatedAt).ToLocalTime().ToString("MMM d, yyyy"))</td>
+                            @if (CanManageMembers && Organization.IsActive)
+                            {
+                                <td class="org-member-actions">
+                                    @if (CanAssignRoles && member.Status == "Active" && RoleDraftFor(member) != member.Role)
+                                    {
+                                        <button type="button" @onclick="() => SaveRoleAsync(member)" disabled="@Busy">Save role</button>
+                                    }
+                                    @if (CanRemove(member))
+                                    {
+                                        <button type="button" class="danger" @onclick="() => RemoveMemberAsync(member)" disabled="@Busy">@(member.Status == "Invited" ? "Revoke invite" : "Remove")</button>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </section>
+
+    @if (CanLeave && Organization.IsActive)
+    {
+        <div class="org-leave-row"><button type="button" class="org-detail-secondary" @onclick="LeaveAsync" disabled="@Busy">Leave organization</button></div>
+    }
+}
+
+@if (EditOpen)
+{
+    <div class="org-detail-backdrop" @onclick="CloseEdit">
+        <section class="org-detail-modal" role="dialog" aria-modal="true" aria-labelledby="edit-org-title" @onclick:stopPropagation="true">
+            <header><div><small>ORGANIZATION</small><h2 id="edit-org-title">Edit details</h2></div><button type="button" aria-label="Close" @onclick="CloseEdit">×</button></header>
+            <form @onsubmit="SaveDetailsAsync" @onsubmit:preventDefault>
+                <label>Name<input @bind="DraftName" required maxlength="120" /></label>
+                <label>Description<textarea @bind="DraftDescription" maxlength="1000" rows="3"></textarea></label>
+                @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="org-detail-alert" role="alert">@FormError</div> }
+                <footer><button type="button" class="org-detail-secondary" @onclick="CloseEdit" disabled="@Busy">Cancel</button><button type="submit" class="org-detail-primary" disabled="@Busy">@(Busy ? "Saving…" : "Save changes")</button></footer>
+            </form>
+        </section>
+    </div>
+}
+
+<style>
+    .org-detail-back{margin:0 0 15px;font-size:12px}.org-detail-back a{color:#087f75;text-decoration:none}.org-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}.org-detail-kicker{margin-bottom:7px;color:#087f75;font-size:10px;font-weight:750;letter-spacing:.6px}.org-detail-header .sp-page-title{margin:0}.org-detail-header .sp-page-subtitle{margin-top:7px}.org-detail-actions{display:flex;gap:8px}.org-detail-primary,.org-detail-secondary,.org-detail-danger{border:0;border-radius:5px;padding:9px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-detail-primary{background:#087f75;color:white}.org-detail-secondary{background:#f1f5f9;color:#334155}.org-detail-danger{background:#fff0ef;color:#a3332a}.org-detail-primary:disabled,.org-detail-secondary:disabled,.org-detail-danger:disabled{opacity:.55;cursor:wait}.org-detail-alert,.org-detail-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-detail-alert{background:#fcecea;color:#9d332b}.org-detail-alert a{display:block;margin-top:5px;color:inherit}.org-detail-notice{background:#edf7f2;color:#087f5b}.org-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 15px;margin-bottom:14px;border:1px solid #f2c4be;border-radius:7px;background:#fff8f7;color:#73322d;font-size:12px}.org-overview{display:flex;gap:0;margin-bottom:16px;padding:0}.org-overview>div{display:grid;gap:5px;flex:1;padding:16px 18px;border-right:1px solid #e8edef}.org-overview>div:last-child{border:0}.org-overview span{color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.45px}.org-overview strong{color:var(--sp-text-primary);font-size:14px}.org-invite-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 18px;margin-bottom:15px}.org-invite-card h2,.org-members-heading h2{margin:0 0 5px;color:var(--sp-text-primary);font-size:15px}.org-invite-card p,.org-members-heading p{margin:0;color:#64748b;font-size:11px}.org-invite-card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}.org-invite-card label{display:grid;gap:5px;color:#52616b;font-size:10px;font-weight:650}.org-invite-card input,.org-invite-card select{min-width:180px;max-width:260px;padding:8px 9px;border:1px solid var(--sp-topbar-border);border-radius:5px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:12px}.org-invite-card .org-detail-help{align-self:center;color:#64748b;font-size:10px}.org-members-card{overflow:hidden}.org-members-heading{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #e9eef0}.org-members-heading>span{color:#64748b;font-size:11px}.org-member-scroll{overflow:auto}.org-member-table{width:100%;border-collapse:collapse;min-width:650px}.org-member-table th{text-align:left;background:#f8fafb;color:#64748b;text-transform:uppercase;font-size:10px;letter-spacing:.45px;padding:11px 15px}.org-member-table td{padding:12px 15px;border-top:1px solid #edf0f2;color:var(--sp-text-primary);font-size:12px}.org-member-table td:first-child{display:grid;gap:3px}.org-member-table td small{color:#64748b;font-size:10px}.org-member-table select{padding:6px;border:1px solid var(--sp-topbar-border);border-radius:4px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:11px}.org-member-status{color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-member-status.pending{color:#8a5b00}.org-member-actions{white-space:nowrap}.org-member-actions button{margin-right:7px;border:0;background:none;color:#087f75;font:inherit;font-size:11px;font-weight:650;cursor:pointer}.org-member-actions button.danger{color:#a3332a}.org-member-actions button:disabled{opacity:.5}.org-detail-state{padding:22px;color:#64748b;font-size:13px}.org-leave-row{display:flex;justify-content:flex-end;padding-top:14px}.org-detail-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a80}.org-detail-modal{width:min(100%,460px);max-height:90vh;overflow:auto;border-radius:9px;padding:23px;background:var(--sp-bg-card);color:var(--sp-text-primary);box-shadow:0 20px 60px #0f172a40}.org-detail-modal header{display:flex;justify-content:space-between;margin-bottom:18px}.org-detail-modal header small{color:#087f75;font-size:10px;font-weight:700}.org-detail-modal h2{margin:5px 0;font-size:20px}.org-detail-modal header button{border:0;background:none;color:#64748b;font-size:23px;cursor:pointer}.org-detail-modal form{display:grid;gap:13px}.org-detail-modal label{display:grid;gap:6px;color:#52616b;font-size:12px;font-weight:650}.org-detail-modal input,.org-detail-modal textarea{width:100%;padding:9px;border:1px solid var(--sp-topbar-border);border-radius:5px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:13px}.org-detail-modal footer{display:flex;justify-content:flex-end;gap:8px}@@media(max-width:700px){.org-detail-header,.org-invite-card{display:grid}.org-detail-actions{flex-wrap:wrap}.org-invite-card form{align-items:stretch}.org-invite-card label,.org-invite-card input,.org-invite-card select{width:100%;max-width:none}.org-overview{display:grid;grid-template-columns:1fr 1fr}.org-overview>div{border-bottom:1px solid #e8edef}}
+</style>
+
+@code {
+    [Parameter] public Guid OrganizationId { get; set; }
+
+    private OrganizationSummary? Organization;
+    private List<OrganizationMember> Members = [];
+    private List<AdminUser> DirectoryUsers = [];
+    private IEnumerable<AdminUser> ActiveUsers => DirectoryUsers.Where(user => user.IsActive).OrderBy(user => user.Username, StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Guid, string> RoleDrafts = [];
+    private bool Loading = true;
+    private bool MembersLoading;
+    private bool Busy;
+    private bool EditOpen;
+    private bool ConfirmArchive;
+    private string Error = "";
+    private string Notice = "";
+    private string FormError = "";
+    private string DraftName = "";
+    private string DraftDescription = "";
+    private string InviteUserIdText = "";
+    private Guid? SelectedInviteUserId;
+    private string InviteRole = "Member";
+
+    private bool IsOwner => Organization?.MembershipRole == "Owner";
+    private bool IsManager => Organization?.MembershipRole == "Manager";
+    private bool CanEdit => Api.IsAdministrator || IsOwner;
+    private bool CanAssignRoles => Api.IsAdministrator || IsOwner;
+    private bool CanInvite => CanAssignRoles || IsManager;
+    private bool CanManageMembers => CanInvite;
+    private bool CanSeeInvitations => CanManageMembers || Api.IsAdministrator;
+    private bool CanLeave => Organization?.MembershipStatus == "Active"
+        && (Organization.MembershipRole != "Owner" || Members.Count(member => member.Role == "Owner" && member.Status == "Active") > 1);
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Error = "";
+        try
+        {
+            Organization = await Api.GetOrganizationAsync(OrganizationId);
+            MembersLoading = true;
+            Members = await Api.GetOrganizationMembersAsync(OrganizationId);
+            RoleDrafts.Clear();
+            foreach (var member in Members) RoleDrafts[member.UserId] = member.Role;
+            if (Api.IsAdministrator)
+            {
+                try { DirectoryUsers = await Api.GetUsersAsync(); }
+                catch (Exception exception) { Error = exception.Message; }
+            }
+        }
+        catch (Exception exception)
+        {
+            Organization = null;
+            Members = [];
+            Error = exception.Message;
+        }
+        finally
+        {
+            MembersLoading = false;
+            Loading = false;
+        }
+    }
+
+    private string RoleDraftFor(OrganizationMember member) =>
+        RoleDrafts.GetValueOrDefault(member.UserId, member.Role);
+
+    private void SetRoleDraft(Guid userId, string? role)
+    {
+        if (role is not null) RoleDrafts[userId] = role;
+    }
+
+    private bool CanRemove(OrganizationMember member) =>
+        Api.IsAdministrator
+        || IsOwner
+        || (IsManager && member.Role == "Member");
+
+    private void OpenEdit()
+    {
+        if (Organization is null || !CanEdit) return;
+        DraftName = Organization.Name;
+        DraftDescription = Organization.Description ?? "";
+        FormError = "";
+        EditOpen = true;
+    }
+
+    private void CloseEdit()
+    {
+        if (!Busy) EditOpen = false;
+    }
+
+    private async Task SaveDetailsAsync()
+    {
+        if (Organization is null || Busy) return;
+        Busy = true;
+        FormError = "";
+        try
+        {
+            await Api.UpdateOrganizationAsync(Organization.Id, DraftName, DraftDescription);
+            EditOpen = false;
+            Notice = "Organization details saved.";
+            await LoadAsync();
+        }
+        catch (Exception exception) { FormError = exception.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task InviteAsync()
+    {
+        if (Organization is null || Busy) return;
+        Guid userId;
+        if (Api.IsAdministrator)
+        {
+            if (SelectedInviteUserId is null)
+            {
+                Error = "Choose an active account to invite.";
+                return;
+            }
+            userId = SelectedInviteUserId.Value;
+        }
+        else if (!Guid.TryParse(InviteUserIdText.Trim(), out userId))
+        {
+            Error = "Enter a valid Safe Passage user ID.";
+            return;
+        }
+
+        Busy = true;
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.InviteOrganizationMemberAsync(Organization.Id, userId, CanAssignRoles ? InviteRole : "Member");
+            Notice = "Invitation sent.";
+            InviteUserIdText = "";
+            SelectedInviteUserId = null;
+            await LoadAsync();
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task SaveRoleAsync(OrganizationMember member)
+    {
+        if (Organization is null || Busy || !CanAssignRoles) return;
+        var role = RoleDraftFor(member);
+        if (role == member.Role) return;
+        await RunMemberActionAsync(async () => await Api.ChangeOrganizationMemberRoleAsync(Organization.Id, member.UserId, role), "Member role updated.");
+    }
+
+    private async Task RemoveMemberAsync(OrganizationMember member)
+    {
+        if (Organization is null || Busy || !CanRemove(member)) return;
+        await RunMemberActionAsync(async () => await Api.RemoveOrganizationMemberAsync(Organization.Id, member.UserId),
+            member.Status == "Invited" ? "Invitation revoked." : "Member removed.");
+    }
+
+    private async Task LeaveAsync()
+    {
+        if (Organization is null || Busy || !CanLeave) return;
+        await RunMemberActionAsync(() => Api.LeaveOrganizationAsync(Organization.Id), "You left the organization.");
+        if (string.IsNullOrWhiteSpace(Error)) Navigation.NavigateTo("/organizations");
+    }
+
+    private async Task DeactivateAsync()
+    {
+        if (Organization is null || Busy || !CanEdit) return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Api.DeactivateOrganizationAsync(Organization.Id);
+            Navigation.NavigateTo("/organizations");
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; ConfirmArchive = false; }
+    }
+
+    private async Task RunMemberActionAsync(Func<Task> operation, string successMessage)
+    {
+        Busy = true;
+        Error = "";
+        Notice = "";
+        try
+        {
+            await operation();
+            Notice = successMessage;
+            await LoadAsync();
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; }
+    }
+}

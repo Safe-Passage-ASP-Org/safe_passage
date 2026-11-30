@@ -306,6 +306,97 @@ public sealed class AdminApiClient(HttpClient http)
     public async Task<List<AdminGroup>> GetGroupsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AdminGroup>>("api/admin/groups", cancellationToken) ?? [];
 
+    public async Task<List<OrganizationSummary>> GetOrganizationsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<OrganizationSummary>>("api/organizations", cancellationToken) ?? [];
+
+    public async Task<OrganizationSummary> GetOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<OrganizationSummary>($"api/organizations/{organizationId}", cancellationToken)
+        ?? throw new InvalidOperationException("The organization response was empty.");
+
+    public async Task<List<OrganizationMember>> GetOrganizationMembersAsync(
+        Guid organizationId,
+        CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<OrganizationMember>>(
+            $"api/organizations/{organizationId}/members", cancellationToken) ?? [];
+
+    public async Task<OrganizationSummary> CreateOrganizationAsync(
+        string name,
+        string? description,
+        Guid ownerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/organizations", new { name, description, ownerUserId }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The created organization response was empty.");
+    }
+
+    public async Task<OrganizationSummary> UpdateOrganizationAsync(
+        Guid organizationId,
+        string name,
+        string? description,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PutAsJsonAsync(
+            $"api/organizations/{organizationId}", new { name, description }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The updated organization response was empty.");
+    }
+
+    public async Task InviteOrganizationMemberAsync(
+        Guid organizationId,
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync(
+            $"api/organizations/{organizationId}/invitations", new { userId, role }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RespondToOrganizationInvitationAsync(
+        Guid organizationId,
+        bool accept,
+        CancellationToken cancellationToken = default)
+    {
+        var action = accept ? "accept" : "decline";
+        using var response = await http.PostAsync($"api/organizations/{organizationId}/invitations/{action}", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task ChangeOrganizationMemberRoleAsync(
+        Guid organizationId,
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PutAsJsonAsync(
+            $"api/organizations/{organizationId}/members/{userId}/role", new { role }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RemoveOrganizationMemberAsync(
+        Guid organizationId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync($"api/organizations/{organizationId}/members/{userId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task LeaveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/organizations/{organizationId}/leave", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task DeactivateOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync($"api/organizations/{organizationId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task SaveGroupAsync(AdminGroupForm group, Guid? id, CancellationToken cancellationToken = default)
     {
         var payload = new { group.Name, group.Description, group.MemberUserIds };
@@ -862,6 +953,23 @@ public sealed record AdminUserDetails(AdminUser User, string? BackupEmail, List<
 public sealed record AdminUserSavedSite(Guid Id, string Name, string LoginUrl, string Category, string Description,
     string VerificationStatus, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt, bool HasPassword, bool HasTotpSecret);
 public sealed record AdminGroup(Guid Id, string Name, string Description, int MemberCount, List<Guid> MemberUserIds);
+public sealed record OrganizationSummary(
+    Guid Id,
+    string Name,
+    string? Description,
+    DateTimeOffset CreatedAt,
+    bool IsActive,
+    int ActiveMemberCount,
+    string? MembershipRole,
+    string? MembershipStatus);
+public sealed record OrganizationMember(
+    Guid UserId,
+    string Username,
+    string? FullName,
+    string Role,
+    string Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? JoinedAt);
 public sealed record NotificationGroup(Guid Id, string Name, int MemberCount);
 public sealed record NotificationRecipient(Guid Id, string Username, string Email, string? FullName);
 public sealed class AdminGroupForm
