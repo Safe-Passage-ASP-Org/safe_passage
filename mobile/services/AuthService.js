@@ -114,8 +114,13 @@ export async function validateSession() {
   if (!token) return false;
 
   try {
+    const deviceId = await getApprovalDeviceId();
     const response = await fetch(`${BASE_URL}/api/profile`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...getApplicationHeaders(deviceId),
+      },
     });
     if (response.status === 401) {
       await logout();
