@@ -37,7 +37,7 @@ async function request(path, { method = 'GET', body } = {}) {
     const fallback = response.status === 401
       ? 'Your session is no longer valid. Sign in again.'
       : response.status === 403
-        ? 'You do not have permission to perform this organization action.'
+        ? 'Organization access requires an active Pro subscription, or permission as a Safe Passage administrator.'
         : response.status === 404
           ? 'This organization or membership is no longer available.'
           : response.status === 409

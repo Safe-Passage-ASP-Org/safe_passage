@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
+using SafePassage.Api.Contracts.Subscriptions;
 using SafePassage.Api.Controllers;
 using SafePassage.Api.Data;
 using SafePassage.Api.Models;
+using SafePassage.Api.Services;
 using Xunit;
 
 namespace SafePassage.Api.Tests;
@@ -70,6 +72,45 @@ public sealed class OrganizationsControllerTests
         var result = await CreateController(database, null).GetById(Guid.NewGuid(), CancellationToken.None);
 
         Assert.IsType<UnauthorizedResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task FreeUserCannotAccessOrganizationEndpoints()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var user = NewUser("free-user");
+        database.Users.Add(user);
+        await database.SaveChangesAsync();
+
+        var result = await CreateController(database, user.Id, subscriptionIsPro: false)
+            .GetMine(CancellationToken.None);
+
+        var error = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, error.StatusCode);
+        Assert.Equal("Pro plan required", error.Value!.GetType().GetProperty("Title")!.GetValue(error.Value));
+    }
+
+    [Fact]
+    public async Task ProOwnerCannotInviteFreeAccountToOrganization()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var owner = NewUser("owner");
+        var freeUser = NewUser("free-user");
+        var organization = NewOrganization("Pro organization");
+        database.Users.AddRange(owner, freeUser);
+        database.Organizations.Add(organization);
+        database.OrganizationMemberships.Add(Membership(
+            organization, owner, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active));
+        await database.SaveChangesAsync();
+
+        var result = await CreateController(database, owner.Id, freeUserId: freeUser.Id).InviteMember(
+            organization.Id,
+            new OrganizationsController.InviteOrganizationMemberRequest(freeUser.Id),
+            CancellationToken.None);
+
+        var error = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, error.StatusCode);
+        Assert.Single(await database.OrganizationMemberships.ToListAsync());
     }
 
     [Fact]
@@ -349,14 +390,19 @@ public sealed class OrganizationsControllerTests
         Assert.IsType<NotFoundResult>((await CreateController(database, owner.Id).GetById(organization.Id, CancellationToken.None)).Result);
     }
 
-    private static OrganizationsController CreateController(ApplicationDbContext database, Guid? userId, string? role = "User")
+    private static OrganizationsController CreateController(
+        ApplicationDbContext database,
+        Guid? userId,
+        string? role = "User",
+        bool subscriptionIsPro = true,
+        Guid? freeUserId = null)
     {
         var claims = new List<Claim>();
         if (userId.HasValue)
             claims.Add(new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()));
         if (role is not null)
             claims.Add(new Claim(ClaimTypes.Role, role));
-        return new OrganizationsController(database)
+        return new OrganizationsController(database, new FixedSubscriptionService(subscriptionIsPro, freeUserId))
         {
             ControllerContext = new ControllerContext
             {
@@ -366,6 +412,29 @@ public sealed class OrganizationsControllerTests
                 }
             }
         };
+    }
+
+    private sealed class FixedSubscriptionService(bool isPro, Guid? freeUserId = null) : ISubscriptionService
+    {
+        public Task<SubscriptionEntitlementsResponse> GetUserEntitlementsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(isPro && userId != freeUserId
+                ? new SubscriptionEntitlementsResponse("pro-monthly", true, null, null, 90, true)
+                : new SubscriptionEntitlementsResponse("free", false, 2, 5, 7, false));
+
+        public IReadOnlyList<SubscriptionPlanResponse> GetPlans() => throw new NotImplementedException();
+        public Task<UserSubscriptionResponse> GetUserSubscriptionAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlySet<string>> GetEligibleDeviceIdsAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<Guid, UserSubscriptionResponse>> GetUserSubscriptionsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> HasActiveEntitlementAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<CreateCheckoutResponse>> CreateCheckoutAsync(Guid userId, string planCode, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<UserSubscriptionResponse>> ConfirmSubscriptionAsync(Guid userId, string subscriptionId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<bool>> AbandonPendingAsync(Guid userId, string subscriptionId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<UserSubscriptionResponse>> CancelSubscriptionAsync(Guid userId, string? reason, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<bool>> ProcessWebhookAsync(string signatureHeader, string rawBody, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<bool>> CompleteDemoCheckoutAsync(Guid userId, string sessionId, string paymentMethod, string outcome, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Guid? ValidateDemoToken(string sessionId, string? demoToken) => throw new NotImplementedException();
+        public Task<IReadOnlyList<SubscriptionHistoryItemResponse>> GetBillingHistoryAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SubscriptionResult<ResendReceiptResponse>> ResendReceiptAsync(Guid userId, string? subscriptionId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private static User NewUser(string username, string role = "User") => new()

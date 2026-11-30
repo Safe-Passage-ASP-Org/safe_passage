@@ -4,23 +4,30 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SafePassage.Api.Contracts.Subscriptions;
 using SafePassage.Api.Data;
 using SafePassage.Api.Models;
+using SafePassage.Api.Services;
 
 namespace SafePassage.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/organizations")]
-public sealed class OrganizationsController(ApplicationDbContext dbContext) : ControllerBase
+public sealed class OrganizationsController(
+    ApplicationDbContext dbContext,
+    ISubscriptionService subscriptionService) : ControllerBase
 {
     private const string AdminRoles = "Admin,Administrator,Super Admin";
+    private const string ProRequiredDetail = "Organization access and membership management require an active Pro subscription.";
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<OrganizationSummary>>> GetMine(CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
 
         var isAdmin = IsPlatformAdmin();
         var organizations = await dbContext.Organizations.AsNoTracking()
@@ -68,6 +75,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
 
         var organization = await GetOrganizationSummaryAsync(organizationId, userId, cancellationToken);
         return organization is null ? NotFound() : Ok(organization);
@@ -80,6 +89,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
 
         var organization = await dbContext.Organizations.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.Id == organizationId, cancellationToken);
@@ -129,9 +140,11 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
         var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken);
         if (ambiguous)
             return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
-        return user is null
-            ? NotFound(new { message = "No active account matched that username or email address." })
-            : Ok(user);
+        if (user is null)
+            return NotFound(new { message = "No active account matched that username or email address." });
+        if (!await HasOrganizationEntitlementAsync(user.UserId, cancellationToken))
+            return ProRequired("The initial owner must have an active Pro subscription.");
+        return Ok(user);
     }
 
     [HttpPost("{organizationId:guid}/user-lookup")]
@@ -142,6 +155,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
+            return ProRequired();
         if (!TryNormalizeUserIdentifier(request.Identifier, out var identifier))
             return BadRequest(new { message = "Enter a username or email address." });
 
@@ -156,9 +171,11 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
         var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken);
         if (ambiguous)
             return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
-        return user is null
-            ? NotFound(new { message = "No active account matched that username or email address." })
-            : Ok(user);
+        if (user is null)
+            return NotFound(new { message = "No active account matched that username or email address." });
+        if (!await HasOrganizationEntitlementAsync(user.UserId, cancellationToken))
+            return ProRequired("Organization members must have an active Pro subscription.");
+        return Ok(user);
     }
 
     [HttpPost]
@@ -180,6 +197,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
             .SingleOrDefaultAsync(user => user.Id == request.OwnerUserId && user.IsActive, cancellationToken);
         if (initialOwner is null)
             return BadRequest(new { message = "The selected organization owner does not exist or is inactive." });
+        if (!await HasOrganizationEntitlementAsync(initialOwner.Id, cancellationToken))
+            return ProRequired("The initial owner must have an active Pro subscription.");
 
         var now = DateTimeOffset.UtcNow;
         var name = request.Name!.Trim();
@@ -224,6 +243,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
         if (!TryValidateOrganization(request.Name, request.Description, out var validationError))
             return BadRequest(new { message = validationError });
 
@@ -261,6 +282,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
+            return ProRequired();
         if (!Enum.TryParse<OrganizationMembershipRole>(request.Role, true, out var role))
             return BadRequest(new { message = "Role must be Owner, Manager, or Member." });
         if (request.UserId == Guid.Empty)
@@ -280,6 +303,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
         var userExists = await dbContext.Users.AnyAsync(user => user.Id == request.UserId && user.IsActive, cancellationToken);
         if (!userExists)
             return NotFound(new { message = "The selected active user could not be found." });
+        if (!await HasOrganizationEntitlementAsync(request.UserId, cancellationToken))
+            return ProRequired("Organization members must have an active Pro subscription.");
 
         var membership = await dbContext.OrganizationMemberships
             .SingleOrDefaultAsync(candidate => candidate.OrganizationId == organizationId
@@ -329,6 +354,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
+            return ProRequired();
         if (!Enum.TryParse<OrganizationMembershipRole>(request.Role, true, out var role))
             return BadRequest(new { message = "Role must be Owner, Manager, or Member." });
 
@@ -367,6 +394,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
+            return ProRequired();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
             return NotFound();
@@ -402,6 +431,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
             return NotFound();
@@ -424,6 +455,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
         var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
         if (organization is null)
             return NotFound();
@@ -442,6 +475,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (!await HasOrganizationAccessAsync(userId, cancellationToken))
+            return ProRequired();
         if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
             return NotFound();
 
@@ -573,6 +608,32 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
 
     private bool IsPlatformAdmin() =>
         User.IsInRole("Admin") || User.IsInRole("Administrator") || User.IsInRole("Super Admin");
+
+    private async Task<bool> HasOrganizationAccessAsync(Guid userId, CancellationToken cancellationToken) =>
+        IsPlatformAdmin() || await HasOrganizationEntitlementAsync(userId, cancellationToken);
+
+    private async Task<bool> HasOrganizationEntitlementAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var role = await dbContext.Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => user.Role)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (IsPlatformAdminRole(role))
+            return true;
+
+        var entitlements = await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
+        return entitlements.IsPro;
+    }
+
+    private ObjectResult ProRequired(string? detail = null) => Problem(
+        statusCode: StatusCodes.Status403Forbidden,
+        title: "Pro plan required",
+        detail: detail ?? ProRequiredDetail);
+
+    private static bool IsPlatformAdminRole(string? role) =>
+        string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryValidateOrganization(string? name, string? description, out string error)
     {

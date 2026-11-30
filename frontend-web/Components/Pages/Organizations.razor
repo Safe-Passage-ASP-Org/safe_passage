@@ -18,7 +18,13 @@
 
 @if (!string.IsNullOrWhiteSpace(Error))
 {
-    <div class="org-alert" role="alert">@Error <button type="button" @onclick="LoadAsync">Try again</button></div>
+    <div class="org-alert" role="alert">@Error
+        @if (Error.Contains("Pro", StringComparison.OrdinalIgnoreCase))
+        {
+            <a href="/subscription">View Pro plans</a>
+        }
+        <button type="button" @onclick="LoadAsync">Try again</button>
+    </div>
 }
 @if (!string.IsNullOrWhiteSpace(Notice))
 {

@@ -12,7 +12,13 @@
 }
 else if (!string.IsNullOrWhiteSpace(Error) && Organization is null)
 {
-    <div class="org-detail-alert" role="alert">@Error <a href="/organizations">Return to organizations</a></div>
+    <div class="org-detail-alert" role="alert">@Error
+        @if (Error.Contains("Pro", StringComparison.OrdinalIgnoreCase))
+        {
+            <a href="/subscription">View Pro plans</a>
+        }
+        <a href="/organizations">Return to organizations</a>
+    </div>
 }
 else if (Organization is not null)
 {
