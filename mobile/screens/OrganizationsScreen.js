@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { getToken } from '../services/AuthService';
 import { getRoleFromToken } from '../services/DeviceSigningService';
-import { createOrganization, getOrganizations, respondToOrganizationInvitation } from '../services/OrganizationService';
+import { createOrganization, getOrganizations, lookupOrganizationUser, respondToOrganizationInvitation } from '../services/OrganizationService';
 
 const ADMIN_ROLES = ['admin', 'administrator', 'super admin'];
 
@@ -73,9 +73,12 @@ export default function OrganizationsScreen() {
   const [notice, setNotice] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [lookingUpOwner, setLookingUpOwner] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
-  const [ownerUserId, setOwnerUserId] = useState('');
+  const [ownerIdentifier, setOwnerIdentifier] = useState('');
+  const [selectedOwner, setSelectedOwner] = useState(null);
+  const [ownerLookupError, setOwnerLookupError] = useState('');
   const [formError, setFormError] = useState('');
 
   const loadOrganizations = useCallback(async (quiet = false) => {
@@ -122,9 +125,35 @@ export default function OrganizationsScreen() {
   const openCreate = () => {
     setDraftName('');
     setDraftDescription('');
-    setOwnerUserId('');
+    setOwnerIdentifier('');
+    setSelectedOwner(null);
+    setOwnerLookupError('');
     setFormError('');
     setCreateVisible(true);
+  };
+
+  const changeOwnerIdentifier = (value) => {
+    setOwnerIdentifier(value);
+    setSelectedOwner(null);
+    setOwnerLookupError('');
+  };
+
+  const resolveOwner = async () => {
+    if (lookingUpOwner || saving) return;
+    if (!ownerIdentifier.trim()) {
+      setOwnerLookupError('Enter a username or email address.');
+      return;
+    }
+    setLookingUpOwner(true);
+    setOwnerLookupError('');
+    setSelectedOwner(null);
+    try {
+      setSelectedOwner(await lookupOrganizationUser(ownerIdentifier.trim()));
+    } catch (lookupError) {
+      setOwnerLookupError(lookupError.message || 'Could not find an active account.');
+    } finally {
+      setLookingUpOwner(false);
+    }
   };
 
   const saveOrganization = async () => {
@@ -133,14 +162,14 @@ export default function OrganizationsScreen() {
       setFormError('Organization name is required.');
       return;
     }
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUserId.trim())) {
-      setFormError('Enter a valid user ID for the initial owner.');
+    if (!selectedOwner) {
+      setFormError('Find an active account to receive initial ownership.');
       return;
     }
     setSaving(true);
     setFormError('');
     try {
-      await createOrganization(draftName.trim(), draftDescription.trim() || null, ownerUserId.trim());
+      await createOrganization(draftName.trim(), draftDescription.trim() || null, selectedOwner.userId);
       setCreateVisible(false);
       setNotice('Organization created.');
       await loadOrganizations(true);
@@ -212,10 +241,15 @@ export default function OrganizationsScreen() {
             </View>
             <TextInput style={styles.input} value={draftName} onChangeText={setDraftName} placeholder="Organization name" placeholderTextColor="#64748b" maxLength={120} />
             <TextInput style={[styles.input, styles.multiline]} value={draftDescription} onChangeText={setDraftDescription} placeholder="Description (optional)" placeholderTextColor="#64748b" maxLength={1000} multiline />
-            <TextInput style={styles.input} value={ownerUserId} onChangeText={setOwnerUserId} placeholder="Initial owner's user ID" placeholderTextColor="#64748b" autoCapitalize="none" autoCorrect={false} />
+            <TextInput style={styles.input} value={ownerIdentifier} onChangeText={changeOwnerIdentifier} placeholder="Initial owner's username or email" placeholderTextColor="#64748b" autoCapitalize="none" autoCorrect={false} maxLength={320} />
+            <TouchableOpacity style={[styles.lookupButton, lookingUpOwner && styles.disabled]} onPress={resolveOwner} disabled={lookingUpOwner || saving}>
+              <Text style={styles.lookupText}>{lookingUpOwner ? 'Finding account…' : 'Find active account'}</Text>
+            </TouchableOpacity>
+            {selectedOwner ? <Text style={styles.helper}>Owner: {selectedOwner.fullName || selectedOwner.username} · {selectedOwner.email}</Text> : null}
+            {ownerLookupError ? <Text style={styles.errorText}>{ownerLookupError}</Text> : null}
             <Text style={styles.helper}>The initial owner must be an active Safe Passage account.</Text>
             {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-            <TouchableOpacity style={[styles.primaryButton, saving && styles.disabled]} onPress={saveOrganization} disabled={saving}>
+            <TouchableOpacity style={[styles.primaryButton, (saving || !selectedOwner) && styles.disabled]} onPress={saveOrganization} disabled={saving || !selectedOwner}>
               <Text style={styles.primaryButtonText}>{saving ? 'Creating…' : 'Create organization'}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cancelButton} onPress={() => !saving && setCreateVisible(false)} disabled={saving}>
@@ -271,6 +305,8 @@ const styles = StyleSheet.create({
   input: { color: '#f8fafc', backgroundColor: '#020617', borderColor: '#334155', borderWidth: 1, borderRadius: 8, paddingHorizontal: 11, paddingVertical: 10, fontSize: 13, marginBottom: 10 },
   multiline: { minHeight: 76, textAlignVertical: 'top' },
   helper: { color: '#64748b', fontSize: 10, marginBottom: 10, lineHeight: 15 },
+  lookupButton: { alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 10, marginTop: -3, marginBottom: 8, borderWidth: 1, borderColor: '#0f766e', borderRadius: 7 },
+  lookupText: { color: '#5eead4', fontSize: 11, fontWeight: '600' },
   primaryButton: { backgroundColor: '#2dd4bf', borderRadius: 8, alignItems: 'center', paddingVertical: 11, marginTop: 4 },
   primaryButtonText: { color: '#042f2e', fontSize: 12, fontWeight: '800' },
   cancelButton: { alignItems: 'center', padding: 10, marginTop: 4 },

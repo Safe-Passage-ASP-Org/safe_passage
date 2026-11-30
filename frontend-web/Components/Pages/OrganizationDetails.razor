@@ -58,23 +58,15 @@ else if (Organization is not null)
         <section class="sp-card org-invite-card">
             <div><h2>Invite a member</h2><p>Invited users must accept before they can access this organization.</p></div>
             <form @onsubmit="InviteAsync" @onsubmit:preventDefault>
-                @if (Api.IsAdministrator && ActiveUsers.Any())
+                <label>Username or email
+                    <input @bind="InviteIdentifier" @bind:event="oninput" maxlength="320" placeholder="Username or email address" required />
+                </label>
+                <button type="button" class="org-detail-secondary" @onclick="ResolveInviteeAsync" disabled="@(Busy || LookingUpInvitee)">@(LookingUpInvitee ? "Finding account…" : "Find account")</button>
+                @if (SelectedInvitee is not null)
                 {
-                    <label>Active account
-                        <select @bind="SelectedInviteUserId" required>
-                            <option value="">Choose an account</option>
-                            @foreach (var user in ActiveUsers)
-                            {
-                                <option value="@user.Id">@(user.FullName ?? user.Username) · @user.Email</option>
-                            }
-                        </select>
-                    </label>
+                    <small class="org-detail-help" role="status">Selected: @(SelectedInvitee.FullName ?? SelectedInvitee.Username) · @SelectedInvitee.Email</small>
                 }
-                else
-                {
-                    <label>User ID<input @bind="InviteUserIdText" maxlength="36" placeholder="Paste the user's Safe Passage ID" required /></label>
-                    <small class="org-detail-help">Enter the ID for an existing active Safe Passage account.</small>
-                }
+                @if (!string.IsNullOrWhiteSpace(InviteLookupError)) { <div class="org-detail-alert" role="alert">@InviteLookupError</div> }
                 @if (CanAssignRoles)
                 {
                     <label>Role<select @bind="InviteRole"><option>Member</option><option>Manager</option><option>Owner</option></select></label>
@@ -83,7 +75,7 @@ else if (Organization is not null)
                 {
                     <input type="hidden" value="Member" />
                 }
-                <button type="submit" class="org-detail-primary" disabled="@Busy">@(Busy ? "Sending…" : "Send invitation")</button>
+                <button type="submit" class="org-detail-primary" disabled="@(Busy || SelectedInvitee is null)">@(Busy ? "Sending…" : "Send invitation")</button>
             </form>
         </section>
     }
@@ -168,12 +160,11 @@ else if (Organization is not null)
 
     private OrganizationSummary? Organization;
     private List<OrganizationMember> Members = [];
-    private List<AdminUser> DirectoryUsers = [];
-    private IEnumerable<AdminUser> ActiveUsers => DirectoryUsers.Where(user => user.IsActive).OrderBy(user => user.Username, StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, string> RoleDrafts = [];
     private bool Loading = true;
     private bool MembersLoading;
     private bool Busy;
+    private bool LookingUpInvitee;
     private bool EditOpen;
     private bool ConfirmArchive;
     private string Error = "";
@@ -181,8 +172,20 @@ else if (Organization is not null)
     private string FormError = "";
     private string DraftName = "";
     private string DraftDescription = "";
-    private string InviteUserIdText = "";
-    private Guid? SelectedInviteUserId;
+    private string _inviteIdentifier = "";
+    private string InviteIdentifier
+    {
+        get => _inviteIdentifier;
+        set
+        {
+            if (_inviteIdentifier == value) return;
+            _inviteIdentifier = value;
+            SelectedInvitee = null;
+            InviteLookupError = "";
+        }
+    }
+    private OrganizationUserLookup? SelectedInvitee;
+    private string InviteLookupError = "";
     private string InviteRole = "Member";
 
     private bool IsOwner => Organization?.MembershipRole == "Owner";
@@ -208,11 +211,6 @@ else if (Organization is not null)
             Members = await Api.GetOrganizationMembersAsync(OrganizationId);
             RoleDrafts.Clear();
             foreach (var member in Members) RoleDrafts[member.UserId] = member.Role;
-            if (Api.IsAdministrator)
-            {
-                try { DirectoryUsers = await Api.GetUsersAsync(); }
-                catch (Exception exception) { Error = exception.Message; }
-            }
         }
         catch (Exception exception)
         {
@@ -273,19 +271,9 @@ else if (Organization is not null)
     private async Task InviteAsync()
     {
         if (Organization is null || Busy) return;
-        Guid userId;
-        if (Api.IsAdministrator)
+        if (SelectedInvitee is null)
         {
-            if (SelectedInviteUserId is null)
-            {
-                Error = "Choose an active account to invite.";
-                return;
-            }
-            userId = SelectedInviteUserId.Value;
-        }
-        else if (!Guid.TryParse(InviteUserIdText.Trim(), out userId))
-        {
-            Error = "Enter a valid Safe Passage user ID.";
+            Error = "Find an active account before sending the invitation.";
             return;
         }
 
@@ -294,14 +282,31 @@ else if (Organization is not null)
         Notice = "";
         try
         {
-            await Api.InviteOrganizationMemberAsync(Organization.Id, userId, CanAssignRoles ? InviteRole : "Member");
+            await Api.InviteOrganizationMemberAsync(Organization.Id, SelectedInvitee.UserId, CanAssignRoles ? InviteRole : "Member");
             Notice = "Invitation sent.";
-            InviteUserIdText = "";
-            SelectedInviteUserId = null;
+            InviteIdentifier = "";
+            SelectedInvitee = null;
             await LoadAsync();
         }
         catch (Exception exception) { Error = exception.Message; }
         finally { Busy = false; }
+    }
+
+    private async Task ResolveInviteeAsync()
+    {
+        if (Organization is null || Busy || LookingUpInvitee) return;
+        if (string.IsNullOrWhiteSpace(InviteIdentifier))
+        {
+            InviteLookupError = "Enter a username or email address.";
+            return;
+        }
+
+        LookingUpInvitee = true;
+        InviteLookupError = "";
+        SelectedInvitee = null;
+        try { SelectedInvitee = await Api.LookupOrganizationInviteeAsync(Organization.Id, InviteIdentifier); }
+        catch (Exception exception) { InviteLookupError = exception.Message; }
+        finally { LookingUpInvitee = false; }
     }
 
     private async Task SaveRoleAsync(OrganizationMember member)

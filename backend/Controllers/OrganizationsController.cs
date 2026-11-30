@@ -113,6 +113,54 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
         return Ok(memberships);
     }
 
+    [HttpPost("user-lookup")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<ActionResult<OrganizationUserLookupResponse>> LookupInitialOwner(
+        [FromBody] LookupOrganizationUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out _))
+            return Unauthorized();
+        if (!IsPlatformAdmin())
+            return Forbid();
+        if (!TryNormalizeUserIdentifier(request.Identifier, out var identifier))
+            return BadRequest(new { message = "Enter a username or email address." });
+
+        var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken);
+        if (ambiguous)
+            return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
+        return user is null
+            ? NotFound(new { message = "No active account matched that username or email address." })
+            : Ok(user);
+    }
+
+    [HttpPost("{organizationId:guid}/user-lookup")]
+    public async Task<ActionResult<OrganizationUserLookupResponse>> LookupInvitee(
+        Guid organizationId,
+        [FromBody] LookupOrganizationUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var actorId))
+            return Unauthorized();
+        if (!TryNormalizeUserIdentifier(request.Identifier, out var identifier))
+            return BadRequest(new { message = "Enter a username or email address." });
+
+        if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
+            return NotFound();
+
+        var membership = await FindActiveMembershipAsync(organizationId, actorId, cancellationToken);
+        var isAdmin = IsPlatformAdmin();
+        if (!isAdmin && membership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
+            return Forbid();
+
+        var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken);
+        if (ambiguous)
+            return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
+        return user is null
+            ? NotFound(new { message = "No active account matched that username or email address." })
+            : Ok(user);
+    }
+
     [HttpPost]
     [Authorize(Roles = AdminRoles)]
     public async Task<ActionResult<OrganizationSummary>> Create(
@@ -456,6 +504,39 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
             organization => organization.Id == organizationId && organization.IsActive,
             cancellationToken);
 
+    private async Task<(OrganizationUserLookupResponse? User, bool Ambiguous)> FindUserByIdentifierAsync(
+        string identifier,
+        CancellationToken cancellationToken)
+    {
+        var usernameMatches = await dbContext.Users.AsNoTracking()
+            .Where(user => user.IsActive && user.Username.ToLower() == identifier)
+            .Select(user => new OrganizationUserLookupResponse(user.Id, user.Username, user.Email, user.FullName))
+            .Take(2)
+            .ToListAsync(cancellationToken);
+        if (usernameMatches.Count == 1)
+            return (usernameMatches[0], false);
+        if (usernameMatches.Count > 1)
+            return (null, true);
+
+        var emailMatches = await dbContext.Users.AsNoTracking()
+            .Where(user => user.IsActive && user.Email.ToLower() == identifier)
+            .Select(user => new OrganizationUserLookupResponse(user.Id, user.Username, user.Email, user.FullName))
+            .Take(2)
+            .ToListAsync(cancellationToken);
+        return emailMatches.Count switch
+        {
+            1 => (emailMatches[0], false),
+            > 1 => (null, true),
+            _ => (null, false)
+        };
+    }
+
+    private static bool TryNormalizeUserIdentifier(string? value, out string identifier)
+    {
+        identifier = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        return identifier.Length is > 0 and <= 320;
+    }
+
     private Task<OrganizationMembership?> FindActiveMembershipAsync(
         Guid organizationId,
         Guid userId,
@@ -532,6 +613,8 @@ public sealed class OrganizationsController(ApplicationDbContext dbContext) : Co
         [StringLength(32)] string? Role = "Member");
 
     public sealed record ChangeOrganizationMemberRoleRequest([Required, StringLength(32)] string? Role);
+    public sealed record LookupOrganizationUserRequest([Required, StringLength(320)] string? Identifier);
+    public sealed record OrganizationUserLookupResponse(Guid UserId, string Username, string Email, string? FullName);
     public sealed record OrganizationSummary(
         Guid Id,
         string Name,

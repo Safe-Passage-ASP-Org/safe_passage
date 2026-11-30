@@ -59,6 +59,15 @@ export const getOrganization = (organizationId) =>
 export const getOrganizationMembers = (organizationId) =>
   request(`/api/organizations/${encodeURIComponent(organizationId)}/members`);
 
+export const lookupOrganizationUser = (identifier) =>
+  request('/api/organizations/user-lookup', { method: 'POST', body: { identifier } });
+
+export const lookupOrganizationInvitee = (organizationId, identifier) =>
+  request(`/api/organizations/${encodeURIComponent(organizationId)}/user-lookup`, {
+    method: 'POST',
+    body: { identifier },
+  });
+
 export const createOrganization = (name, description, ownerUserId) =>
   request('/api/organizations', {
     method: 'POST',

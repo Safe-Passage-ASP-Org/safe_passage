@@ -152,6 +152,78 @@ public sealed class OrganizationsControllerTests
     }
 
     [Fact]
+    public async Task AccountLookupIsExactAndRequiresOrganizationInvitePermission()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var owner = NewUser("owner");
+        var member = NewUser("member");
+        var outsider = NewUser("outsider");
+        var target = NewUser("alex");
+        target.Email = "alex@example.test";
+        var caseVariant = NewUser("Alex");
+        caseVariant.Email = "casevariant@example.test";
+        var inactive = NewUser("inactive");
+        inactive.IsActive = false;
+        var organization = NewOrganization("Team");
+        database.Users.AddRange(owner, member, outsider, target, caseVariant, inactive);
+        database.Organizations.Add(organization);
+        database.OrganizationMemberships.AddRange(
+            Membership(organization, owner, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active),
+            Membership(organization, member, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Active));
+        await database.SaveChangesAsync();
+
+        var lookupByEmail = await CreateController(database, owner.Id).LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest(" ALEX@EXAMPLE.TEST "),
+            CancellationToken.None);
+        var memberDenied = await CreateController(database, member.Id).LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest("alex"),
+            CancellationToken.None);
+        var outsiderDenied = await CreateController(database, outsider.Id).LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest("alex"),
+            CancellationToken.None);
+        var inactiveNotFound = await CreateController(database, owner.Id).LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest("inactive"),
+            CancellationToken.None);
+        var ambiguous = await CreateController(database, owner.Id).LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest("alex"),
+            CancellationToken.None);
+
+        var result = Assert.IsType<OrganizationsController.OrganizationUserLookupResponse>(
+            Assert.IsType<OkObjectResult>(lookupByEmail.Result).Value);
+        Assert.Equal(target.Id, result.UserId);
+        Assert.IsType<ForbidResult>(memberDenied.Result);
+        Assert.IsType<ForbidResult>(outsiderDenied.Result);
+        Assert.IsType<NotFoundObjectResult>(inactiveNotFound.Result);
+        Assert.IsType<ConflictObjectResult>(ambiguous.Result);
+    }
+
+    [Fact]
+    public async Task InitialOwnerLookupRequiresAdminAndReturnsOnlyActiveExactMatch()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var admin = NewUser("admin", "Admin");
+        var user = NewUser("chosen-owner");
+        database.Users.AddRange(admin, user);
+        await database.SaveChangesAsync();
+
+        var denied = await CreateController(database, user.Id).LookupInitialOwner(
+            new OrganizationsController.LookupOrganizationUserRequest(user.Username), CancellationToken.None);
+        var lookup = await CreateController(database, admin.Id, "Admin").LookupInitialOwner(
+            new OrganizationsController.LookupOrganizationUserRequest("CHOSEN-OWNER"), CancellationToken.None);
+
+        Assert.IsType<ForbidResult>(denied.Result);
+        var result = Assert.IsType<OrganizationsController.OrganizationUserLookupResponse>(
+            Assert.IsType<OkObjectResult>(lookup.Result).Value);
+        Assert.Equal(user.Id, result.UserId);
+        Assert.Equal(user.Username, result.Username);
+    }
+
+    [Fact]
     public async Task ManagerCanInviteMembersButCannotGrantElevatedRoles()
     {
         await using var database = await CreateDatabaseAsync();

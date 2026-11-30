@@ -22,6 +22,7 @@ import {
   getOrganizationMembers,
   inviteOrganizationMember,
   leaveOrganization,
+  lookupOrganizationInvitee,
   removeOrganizationMember,
   updateOrganization,
 } from '../services/OrganizationService';
@@ -31,10 +32,6 @@ const ADMIN_ROLES = ['admin', 'administrator', 'super admin'];
 
 function isPlatformAdmin(role) {
   return ADMIN_ROLES.includes(String(role ?? '').toLowerCase());
-}
-
-function validGuid(value) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.trim());
 }
 
 export default function OrganizationDetailsScreen({ route, navigation }) {
@@ -47,7 +44,10 @@ export default function OrganizationDetailsScreen({ route, navigation }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [inviteUserId, setInviteUserId] = useState('');
+  const [inviteIdentifier, setInviteIdentifier] = useState('');
+  const [selectedInvitee, setSelectedInvitee] = useState(null);
+  const [inviteLookupError, setInviteLookupError] = useState('');
+  const [lookingUpInvitee, setLookingUpInvitee] = useState(false);
   const [inviteRole, setInviteRole] = useState('Member');
   const [roleDrafts, setRoleDrafts] = useState({});
   const [editVisible, setEditVisible] = useState(false);
@@ -115,16 +115,44 @@ export default function OrganizationDetailsScreen({ route, navigation }) {
     }
   };
 
+  const changeInviteIdentifier = (value) => {
+    setInviteIdentifier(value);
+    setSelectedInvitee(null);
+    setInviteLookupError('');
+  };
+
+  const resolveInvitee = async () => {
+    if (busy || lookingUpInvitee) return;
+    if (!inviteIdentifier.trim()) {
+      setInviteLookupError('Enter a username or email address.');
+      return;
+    }
+    setLookingUpInvitee(true);
+    setInviteLookupError('');
+    setSelectedInvitee(null);
+    try {
+      setSelectedInvitee(await lookupOrganizationInvitee(organizationId, inviteIdentifier.trim()));
+    } catch (lookupError) {
+      setInviteLookupError(lookupError.message || 'Could not find an active account.');
+    } finally {
+      setLookingUpInvitee(false);
+    }
+  };
+
   const submitInvite = async () => {
-    if (!validGuid(inviteUserId)) {
-      setError('Enter a valid Safe Passage user ID.');
+    if (!selectedInvitee) {
+      setInviteLookupError('Find an active account before sending the invitation.');
       return;
     }
     const succeeded = await runAction(
-      () => inviteOrganizationMember(organizationId, inviteUserId.trim(), canAssignRoles ? inviteRole : 'Member'),
+      () => inviteOrganizationMember(organizationId, selectedInvitee.userId, canAssignRoles ? inviteRole : 'Member'),
       'Invitation sent.',
     );
-    if (succeeded) setInviteUserId('');
+    if (succeeded) {
+      setInviteIdentifier('');
+      setSelectedInvitee(null);
+      setInviteLookupError('');
+    }
   };
 
   const saveRole = (member) => {
@@ -275,16 +303,22 @@ export default function OrganizationDetailsScreen({ route, navigation }) {
             {canInvite && organization.isActive ? (
               <View style={styles.panel}>
                 <Text style={styles.sectionTitle}>Invite member</Text>
-                <Text style={styles.helper}>Enter the user ID of an existing active Safe Passage account.</Text>
+                <Text style={styles.helper}>Find an existing active account by username or email.</Text>
                 <TextInput
-                  value={inviteUserId}
-                  onChangeText={setInviteUserId}
+                  value={inviteIdentifier}
+                  onChangeText={changeInviteIdentifier}
                   style={styles.input}
-                  placeholder="User ID"
+                  placeholder="Username or email"
                   placeholderTextColor="#64748b"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  maxLength={320}
                 />
+                <TouchableOpacity style={[styles.lookupButton, (busy || lookingUpInvitee) && styles.disabled]} onPress={resolveInvitee} disabled={busy || lookingUpInvitee}>
+                  <Text style={styles.lookupText}>{lookingUpInvitee ? 'Finding account…' : 'Find active account'}</Text>
+                </TouchableOpacity>
+                {selectedInvitee ? <Text style={styles.helper}>Selected: {selectedInvitee.fullName || selectedInvitee.username} · {selectedInvitee.email}</Text> : null}
+                {inviteLookupError ? <Text style={styles.errorText}>{inviteLookupError}</Text> : null}
                 {canAssignRoles ? (
                   <View style={styles.roleRow}>
                     {ROLES.map(option => (
@@ -294,7 +328,7 @@ export default function OrganizationDetailsScreen({ route, navigation }) {
                     ))}
                   </View>
                 ) : null}
-                <TouchableOpacity style={[styles.primaryButton, busy && styles.disabled]} onPress={submitInvite} disabled={busy}>
+                <TouchableOpacity style={[styles.primaryButton, (busy || !selectedInvitee) && styles.disabled]} onPress={submitInvite} disabled={busy || !selectedInvitee}>
                   <Text style={styles.primaryButtonText}>{busy ? 'Sending…' : 'Send invitation'}</Text>
                 </TouchableOpacity>
               </View>
@@ -359,6 +393,8 @@ const styles = StyleSheet.create({
   sectionTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '700' },
   sectionSubtitle: { color: '#64748b', fontSize: 10, marginTop: 4 },
   helper: { color: '#64748b', fontSize: 10, lineHeight: 15, marginTop: 5, marginBottom: 9 },
+  lookupButton: { alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 10, marginTop: -3, marginBottom: 7, borderWidth: 1, borderColor: '#0f766e', borderRadius: 7 },
+  lookupText: { color: '#5eead4', fontSize: 10, fontWeight: '600' },
   input: { backgroundColor: '#020617', borderWidth: 1, borderColor: '#334155', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9, color: '#f8fafc', fontSize: 12, marginBottom: 9 },
   multiline: { minHeight: 70, textAlignVertical: 'top' },
   primaryButton: { alignItems: 'center', backgroundColor: '#0f766e', borderRadius: 8, paddingVertical: 10, marginTop: 5 },

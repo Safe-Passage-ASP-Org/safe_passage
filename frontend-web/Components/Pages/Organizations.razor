@@ -82,21 +82,19 @@ else
     <div class="org-backdrop" @onclick="CloseCreate">
         <section class="org-modal" role="dialog" aria-modal="true" aria-labelledby="create-org-title" @onclick:stopPropagation="true">
             <header><div><small>ORGANIZATION</small><h2 id="create-org-title">Create organization</h2></div><button type="button" class="org-close" aria-label="Close" @onclick="CloseCreate">×</button></header>
-            <p class="org-help">Choose an active account to receive initial ownership.</p>
+            <p class="org-help">Find an active account by username or email to receive initial ownership.</p>
             <form @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault>
                 <label>Name<input @bind="DraftName" required maxlength="120" /></label>
                 <label>Description<textarea @bind="DraftDescription" maxlength="1000" rows="3"></textarea></label>
-                <label>Initial owner
-                    <select @bind="DraftOwnerId" required>
-                        <option value="">Choose an active account</option>
-                        @foreach (var user in ActiveUsers)
-                        {
-                            <option value="@user.Id">@(user.FullName ?? user.Username) · @user.Email</option>
-                        }
-                    </select>
-                </label>
+                <label>Initial owner username or email<input @bind="DraftOwnerIdentifier" @bind:event="oninput" maxlength="320" required /></label>
+                <button type="button" class="org-secondary" @onclick="ResolveOwnerAsync" disabled="@(LookingUpOwner || Saving)">@(LookingUpOwner ? "Finding account…" : "Find account")</button>
+                @if (SelectedOwner is not null)
+                {
+                    <div class="org-notice" role="status">Owner: @(SelectedOwner.FullName ?? SelectedOwner.Username) · @SelectedOwner.Email</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(OwnerLookupError)) { <div class="org-alert" role="alert">@OwnerLookupError</div> }
                 @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="org-alert" role="alert">@FormError</div> }
-                <footer><button type="button" class="org-secondary" @onclick="CloseCreate" disabled="@Saving">Cancel</button><button type="submit" class="org-primary" disabled="@Saving">@(Saving ? "Creating…" : "Create organization")</button></footer>
+                <footer><button type="button" class="org-secondary" @onclick="CloseCreate" disabled="@Saving">Cancel</button><button type="submit" class="org-primary" disabled="@(Saving || SelectedOwner is null)">@(Saving ? "Creating…" : "Create organization")</button></footer>
             </form>
         </section>
     </div>
@@ -108,28 +106,32 @@ else
 
 @code {
     private List<OrganizationSummary> OrganizationItems = [];
-    private List<AdminUser> DirectoryUsers = [];
-    private IEnumerable<AdminUser> ActiveUsers => DirectoryUsers.Where(user => user.IsActive).OrderBy(user => user.Username, StringComparer.OrdinalIgnoreCase);
     private bool Loading = true;
     private bool Busy;
     private bool Saving;
+    private bool LookingUpOwner;
     private bool CreateOpen;
     private string DraftName = "";
     private string DraftDescription = "";
-    private Guid? DraftOwnerId;
+    private string _draftOwnerIdentifier = "";
+    private string DraftOwnerIdentifier
+    {
+        get => _draftOwnerIdentifier;
+        set
+        {
+            if (_draftOwnerIdentifier == value) return;
+            _draftOwnerIdentifier = value;
+            SelectedOwner = null;
+            OwnerLookupError = "";
+        }
+    }
+    private OrganizationUserLookup? SelectedOwner;
+    private string OwnerLookupError = "";
     private string Error = "";
     private string Notice = "";
     private string FormError = "";
 
-    protected override async Task OnInitializedAsync()
-    {
-        if (Api.IsAdministrator)
-        {
-            try { DirectoryUsers = await Api.GetUsersAsync(); }
-            catch (Exception exception) { Error = exception.Message; }
-        }
-        await LoadAsync();
-    }
+    protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -148,7 +150,9 @@ else
     {
         DraftName = "";
         DraftDescription = "";
-        DraftOwnerId = null;
+        DraftOwnerIdentifier = "";
+        SelectedOwner = null;
+        OwnerLookupError = "";
         FormError = "";
         CreateOpen = true;
     }
@@ -161,22 +165,39 @@ else
     private async Task CreateOrganizationAsync()
     {
         if (Saving) return;
-        if (DraftOwnerId is null || DraftOwnerId == Guid.Empty)
+        if (SelectedOwner is null)
         {
-            FormError = "Choose an active account to own this organization.";
+            FormError = "Find an active account to receive initial ownership.";
             return;
         }
         Saving = true;
         FormError = "";
         try
         {
-            await Api.CreateOrganizationAsync(DraftName, DraftDescription, DraftOwnerId.Value);
+            await Api.CreateOrganizationAsync(DraftName, DraftDescription, SelectedOwner.UserId);
             CreateOpen = false;
             Notice = "Organization created.";
             await LoadAsync();
         }
         catch (Exception exception) { FormError = exception.Message; }
         finally { Saving = false; }
+    }
+
+    private async Task ResolveOwnerAsync()
+    {
+        if (LookingUpOwner || Saving) return;
+        if (string.IsNullOrWhiteSpace(DraftOwnerIdentifier))
+        {
+            OwnerLookupError = "Enter a username or email address.";
+            return;
+        }
+
+        LookingUpOwner = true;
+        OwnerLookupError = "";
+        SelectedOwner = null;
+        try { SelectedOwner = await Api.LookupOrganizationUserAsync(DraftOwnerIdentifier); }
+        catch (Exception exception) { OwnerLookupError = exception.Message; }
+        finally { LookingUpOwner = false; }
     }
 
     private async Task RespondToInvitationAsync(OrganizationSummary organization, bool accept)

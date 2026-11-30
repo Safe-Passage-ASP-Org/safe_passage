@@ -319,6 +319,28 @@ public sealed class AdminApiClient(HttpClient http)
         await GetOrganizationJsonAsync<List<OrganizationMember>>(
             $"api/organizations/{organizationId}/members", cancellationToken) ?? [];
 
+    public Task<OrganizationUserLookup> LookupOrganizationUserAsync(
+        string identifier,
+        CancellationToken cancellationToken = default) =>
+        LookupOrganizationUserCoreAsync("api/organizations/user-lookup", identifier, cancellationToken);
+
+    public Task<OrganizationUserLookup> LookupOrganizationInviteeAsync(
+        Guid organizationId,
+        string identifier,
+        CancellationToken cancellationToken = default) =>
+        LookupOrganizationUserCoreAsync($"api/organizations/{organizationId}/user-lookup", identifier, cancellationToken);
+
+    private async Task<OrganizationUserLookup> LookupOrganizationUserCoreAsync(
+        string path,
+        string identifier,
+        CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync(path, new { identifier }, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationUserLookup>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The account lookup response was empty.");
+    }
+
     private async Task<T?> GetOrganizationJsonAsync<T>(string path, CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(path, cancellationToken);
@@ -339,6 +361,23 @@ public sealed class AdminApiClient(HttpClient http)
         return await ReadJsonSafeAsync<T>(response, cancellationToken);
     }
 
+    private static async Task EnsureOrganizationSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var problem = await ReadProblemSafeAsync(response, cancellationToken);
+        var validationMessages = problem?.Errors?.Values
+            .SelectMany(messages => messages ?? [])
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .ToArray() ?? [];
+        throw new InvalidOperationException(problem?.Detail
+            ?? problem?.Message
+            ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+            ?? problem?.Title
+            ?? $"The organization request failed (HTTP {(int)response.StatusCode}).");
+    }
+
     public async Task<OrganizationSummary> CreateOrganizationAsync(
         string name,
         string? description,
@@ -346,7 +385,7 @@ public sealed class AdminApiClient(HttpClient http)
         CancellationToken cancellationToken = default)
     {
         using var response = await http.PostAsJsonAsync("api/organizations", new { name, description, ownerUserId }, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("The created organization response was empty.");
     }
@@ -359,7 +398,7 @@ public sealed class AdminApiClient(HttpClient http)
     {
         using var response = await http.PutAsJsonAsync(
             $"api/organizations/{organizationId}", new { name, description }, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("The updated organization response was empty.");
     }
@@ -1010,6 +1049,7 @@ public sealed record OrganizationMember(
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset? JoinedAt);
+public sealed record OrganizationUserLookup(Guid UserId, string Username, string Email, string? FullName);
 public sealed record NotificationGroup(Guid Id, string Name, int MemberCount);
 public sealed record NotificationRecipient(Guid Id, string Username, string Email, string? FullName);
 public sealed class AdminGroupForm
