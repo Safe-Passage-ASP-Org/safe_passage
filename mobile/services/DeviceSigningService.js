@@ -117,7 +117,7 @@ async function getOrCreatePrivateKey(scope, { allowLegacyFallback = false } = {}
   return privateKey;
 }
 
-export function getUserIdFromToken(token) {
+function getJwtPayload(token) {
   try {
     const encodedPayload = token?.split('.')[1];
     if (!encodedPayload) return null;
@@ -137,12 +137,25 @@ export function getUserIdFromToken(token) {
     const payload = JSON.parse(decodeURIComponent(bytes.split('')
       .map(character => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`)
       .join('')));
-    return payload.sub
-      ?? payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier']
-      ?? null;
+    return payload;
   } catch {
     return null;
   }
+}
+
+export function getUserIdFromToken(token) {
+  const payload = getJwtPayload(token);
+  return payload?.sub
+    ?? payload?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier']
+    ?? null;
+}
+
+export function getRoleFromToken(token) {
+  const payload = getJwtPayload(token);
+  const role = payload?.role
+    ?? payload?.roles
+    ?? payload?.['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
+  return Array.isArray(role) ? role[0] ?? null : role ?? null;
 }
 
 function toHex(bytes) {

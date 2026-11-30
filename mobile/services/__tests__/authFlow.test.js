@@ -26,6 +26,7 @@ const { login, getMfaStatus, fetchPendingMfaRequests } = require('../AuthService
 const {
   bindSigningKeyToAccount,
   getDeviceSigningPublicKey,
+  getRoleFromToken,
   getUserIdFromToken,
   signDeviceLogin,
   signMfaApproval,
@@ -36,6 +37,14 @@ describe('mobile auth flow', () => {
     jest.clearAllMocks();
     SecureStore.__values.clear();
     global.fetch = jest.fn();
+  });
+
+  it('reads an administrator role claim for UI gating without treating it as authorization', () => {
+    const payload = Buffer.from(JSON.stringify({ role: 'Admin' })).toString('base64url');
+    expect(getRoleFromToken(`header.${payload}.signature`)).toBe('Admin');
+
+    const arrayPayload = Buffer.from(JSON.stringify({ roles: ['User', 'Administrator'] })).toString('base64url');
+    expect(getRoleFromToken(`header.${arrayPayload}.signature`)).toBe('User');
   });
 
   it('logs in and returns an MFA challenge when required', async () => {
