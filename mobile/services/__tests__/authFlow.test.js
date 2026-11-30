@@ -44,7 +44,7 @@ describe('mobile auth flow', () => {
     expect(getRoleFromToken(`header.${payload}.signature`)).toBe('Admin');
 
     const arrayPayload = Buffer.from(JSON.stringify({ roles: ['User', 'Administrator'] })).toString('base64url');
-    expect(getRoleFromToken(`header.${arrayPayload}.signature`)).toBe('User');
+    expect(getRoleFromToken(`header.${arrayPayload}.signature`)).toBe('Administrator');
   });
 
   it('logs in and returns an MFA challenge when required', async () => {

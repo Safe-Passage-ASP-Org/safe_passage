@@ -87,6 +87,7 @@ export default function OrganizationsScreen() {
       setOrganizations(Array.isArray(items) ? items : []);
       setIsAdmin(isPlatformAdmin(getRoleFromToken(token)));
     } catch (loadError) {
+      setOrganizations([]);
       setError(loadError.message || 'Could not load organizations. Try again.');
     } finally {
       setLoading(false);

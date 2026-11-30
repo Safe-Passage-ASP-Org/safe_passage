@@ -136,7 +136,11 @@ else
         Loading = true;
         Error = "";
         try { OrganizationItems = await Api.GetOrganizationsAsync(); }
-        catch (Exception exception) { Error = exception.Message; }
+        catch (Exception exception)
+        {
+            OrganizationItems = [];
+            Error = exception.Message;
+        }
         finally { Loading = false; }
     }
 

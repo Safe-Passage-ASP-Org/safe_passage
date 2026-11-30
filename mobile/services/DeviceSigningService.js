@@ -155,7 +155,9 @@ export function getRoleFromToken(token) {
   const role = payload?.role
     ?? payload?.roles
     ?? payload?.['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
-  return Array.isArray(role) ? role[0] ?? null : role ?? null;
+  if (!Array.isArray(role)) return role ?? null;
+  return role.find(candidate => ['admin', 'administrator', 'super admin']
+    .includes(String(candidate).toLowerCase())) ?? role[0] ?? null;
 }
 
 function toHex(bytes) {

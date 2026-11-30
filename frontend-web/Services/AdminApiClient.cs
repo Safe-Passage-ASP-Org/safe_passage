@@ -307,17 +307,37 @@ public sealed class AdminApiClient(HttpClient http)
         await http.GetFromJsonAsync<List<AdminGroup>>("api/admin/groups", cancellationToken) ?? [];
 
     public async Task<List<OrganizationSummary>> GetOrganizationsAsync(CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<OrganizationSummary>>("api/organizations", cancellationToken) ?? [];
+        await GetOrganizationJsonAsync<List<OrganizationSummary>>("api/organizations", cancellationToken) ?? [];
 
     public async Task<OrganizationSummary> GetOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<OrganizationSummary>($"api/organizations/{organizationId}", cancellationToken)
+        await GetOrganizationJsonAsync<OrganizationSummary>($"api/organizations/{organizationId}", cancellationToken)
         ?? throw new InvalidOperationException("The organization response was empty.");
 
     public async Task<List<OrganizationMember>> GetOrganizationMembersAsync(
         Guid organizationId,
         CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<OrganizationMember>>(
+        await GetOrganizationJsonAsync<List<OrganizationMember>>(
             $"api/organizations/{organizationId}/members", cancellationToken) ?? [];
+
+    private async Task<T?> GetOrganizationJsonAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(path, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var problem = await ReadProblemSafeAsync(response, cancellationToken);
+            var validationMessages = problem?.Errors?.Values
+                .SelectMany(messages => messages ?? [])
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .ToArray() ?? [];
+            throw new InvalidOperationException(problem?.Detail
+                ?? problem?.Message
+                ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+                ?? problem?.Title
+                ?? $"The organization request failed (HTTP {(int)response.StatusCode}).");
+        }
+
+        return await ReadJsonSafeAsync<T>(response, cancellationToken);
+    }
 
     public async Task<OrganizationSummary> CreateOrganizationAsync(
         string name,
@@ -779,8 +799,16 @@ public sealed class AdminApiClient(HttpClient http)
         {
             if (response.IsSuccessStatusCode)
                 return;
-            var problem = await response.Content.ReadFromJsonAsync<ApiProblem>(cancellationToken: cancellationToken);
-            throw new InvalidOperationException(problem?.Detail ?? problem?.Message ?? $"The API returned {(int)response.StatusCode}.");
+            var problem = await ReadProblemSafeAsync(response, cancellationToken);
+            var validationMessages = problem?.Errors?.Values
+                .SelectMany(messages => messages ?? [])
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .ToArray() ?? [];
+            throw new InvalidOperationException(problem?.Detail
+                ?? problem?.Message
+                ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+                ?? problem?.Title
+                ?? $"The API returned {(int)response.StatusCode}.");
         }
     }
 
@@ -917,14 +945,22 @@ public sealed class AdminApiClient(HttpClient http)
                 }
                 if (element.ValueKind == JsonValueKind.Array)
                 {
+                    string? firstValue = null;
                     foreach (var item in element.EnumerateArray())
                     {
                         if (item.ValueKind == JsonValueKind.String)
                         {
                             var val = item.GetString();
-                            if (!string.IsNullOrWhiteSpace(val)) return val;
+                            if (string.IsNullOrWhiteSpace(val)) continue;
+                            firstValue ??= val;
+                            if (claimType is "role" or "roles" or ClaimTypes.Role
+                                && (string.Equals(val, "Admin", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(val, "Administrator", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(val, "Super Admin", StringComparison.OrdinalIgnoreCase)))
+                                return val;
                         }
                     }
+                    if (firstValue is not null) return firstValue;
                 }
             }
         }
@@ -937,7 +973,11 @@ public sealed class AdminApiClient(HttpClient http)
     private sealed record LoginResponse(bool MfaRequired, string? SessionToken, string? AccessToken, string? Message);
     private sealed record EmailChangeResult(string? Email, string? Message);
     private sealed record MfaStatusResponse(string? Status, string? AccessToken);
-    private sealed record ApiProblem(string? Detail, string? Message, string? Title);
+    private sealed record ApiProblem(
+        string? Detail,
+        string? Message,
+        string? Title,
+        Dictionary<string, string[]?>? Errors = null);
     private sealed record OidcSessionResult(string CompletionUrl);
     private sealed record FacebookSignInSettings(bool Enabled);
     private sealed record PromotionResult(int Recipients);
