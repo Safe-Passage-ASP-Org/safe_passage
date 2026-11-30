@@ -30,7 +30,10 @@ async function request(path, { method = 'GET', body } = {}) {
   }
 
   if (!response.ok) {
-    const serverMessage = data?.detail ?? data?.message ?? data?.title;
+    const validationMessages = data?.errors && typeof data.errors === 'object'
+      ? Object.values(data.errors).flat().filter(message => typeof message === 'string')
+      : [];
+    const serverMessage = data?.detail || data?.message || validationMessages.join(' ') || data?.title;
     const fallback = response.status === 401
       ? 'Your session is no longer valid. Sign in again.'
       : response.status === 403

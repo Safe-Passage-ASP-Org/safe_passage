@@ -71,7 +71,7 @@ describe('OrganizationService', () => {
   it('translates authorization and validation responses into readable errors', async () => {
     global.fetch
       .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ message: 'Only owners can edit this organization.' }) })
-      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'Organization name is required.' }) });
+      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ errors: { Name: ['Organization name is required.'] } }) });
 
     await expect(getOrganizations()).rejects.toThrow('Only owners can edit this organization.');
     await expect(getOrganizations()).rejects.toThrow('Organization name is required.');
