@@ -321,6 +321,156 @@ public sealed class AdminApiClient(HttpClient http)
     public async Task<List<AdminGroup>> GetGroupsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AdminGroup>>("api/admin/groups", cancellationToken) ?? [];
 
+    public async Task<List<OrganizationSummary>> GetOrganizationsAsync(CancellationToken cancellationToken = default) =>
+        await GetOrganizationJsonAsync<List<OrganizationSummary>>("api/organizations", cancellationToken) ?? [];
+
+    public async Task<OrganizationSummary> GetOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
+        await GetOrganizationJsonAsync<OrganizationSummary>($"api/organizations/{organizationId}", cancellationToken)
+        ?? throw new InvalidOperationException("The organization response was empty.");
+
+    public async Task<List<OrganizationMember>> GetOrganizationMembersAsync(
+        Guid organizationId,
+        CancellationToken cancellationToken = default) =>
+        await GetOrganizationJsonAsync<List<OrganizationMember>>(
+            $"api/organizations/{organizationId}/members", cancellationToken) ?? [];
+
+    public Task<OrganizationUserLookup> LookupOrganizationUserAsync(
+        string identifier,
+        CancellationToken cancellationToken = default) =>
+        LookupOrganizationUserCoreAsync("api/organizations/user-lookup", identifier, cancellationToken);
+
+    public Task<OrganizationUserLookup> LookupOrganizationInviteeAsync(
+        Guid organizationId,
+        string identifier,
+        CancellationToken cancellationToken = default) =>
+        LookupOrganizationUserCoreAsync($"api/organizations/{organizationId}/user-lookup", identifier, cancellationToken);
+
+    private async Task<OrganizationUserLookup> LookupOrganizationUserCoreAsync(
+        string path,
+        string identifier,
+        CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync(path, new { identifier }, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationUserLookup>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The account lookup response was empty.");
+    }
+
+    private async Task<T?> GetOrganizationJsonAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(path, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var problem = await ReadProblemSafeAsync(response, cancellationToken);
+            var validationMessages = problem?.Errors?.Values
+                .SelectMany(messages => messages ?? [])
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .ToArray() ?? [];
+            throw new InvalidOperationException(problem?.Detail
+                ?? problem?.Message
+                ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+                ?? problem?.Title
+                ?? $"The organization request failed (HTTP {(int)response.StatusCode}).");
+        }
+
+        return await ReadJsonSafeAsync<T>(response, cancellationToken);
+    }
+
+    private static async Task EnsureOrganizationSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var problem = await ReadProblemSafeAsync(response, cancellationToken);
+        var validationMessages = problem?.Errors?.Values
+            .SelectMany(messages => messages ?? [])
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .ToArray() ?? [];
+        throw new InvalidOperationException(problem?.Detail
+            ?? problem?.Message
+            ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+            ?? problem?.Title
+            ?? $"The organization request failed (HTTP {(int)response.StatusCode}).");
+    }
+
+    public async Task<OrganizationSummary> CreateOrganizationAsync(
+        string name,
+        string? description,
+        Guid ownerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/organizations", new { name, description, ownerUserId }, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The created organization response was empty.");
+    }
+
+    public async Task<OrganizationSummary> UpdateOrganizationAsync(
+        Guid organizationId,
+        string name,
+        string? description,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PutAsJsonAsync(
+            $"api/organizations/{organizationId}", new { name, description }, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The updated organization response was empty.");
+    }
+
+    public async Task InviteOrganizationMemberAsync(
+        Guid organizationId,
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync(
+            $"api/organizations/{organizationId}/invitations", new { userId, role }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RespondToOrganizationInvitationAsync(
+        Guid organizationId,
+        bool accept,
+        CancellationToken cancellationToken = default)
+    {
+        var action = accept ? "accept" : "decline";
+        using var response = await http.PostAsync($"api/organizations/{organizationId}/invitations/{action}", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task ChangeOrganizationMemberRoleAsync(
+        Guid organizationId,
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PutAsJsonAsync(
+            $"api/organizations/{organizationId}/members/{userId}/role", new { role }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RemoveOrganizationMemberAsync(
+        Guid organizationId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync($"api/organizations/{organizationId}/members/{userId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task LeaveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/organizations/{organizationId}/leave", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task DeactivateOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync($"api/organizations/{organizationId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task SaveGroupAsync(AdminGroupForm group, Guid? id, CancellationToken cancellationToken = default)
     {
         var payload = new { group.Name, group.Description, group.MemberUserIds };
@@ -501,6 +651,8 @@ public sealed class AdminApiClient(HttpClient http)
             parameters.Add($"userId={filter.UserId.Value}");
         if (filter.GroupId.HasValue)
             parameters.Add($"groupId={filter.GroupId.Value}");
+        parameters.Add($"showAdmins={filter.ShowAdmins.ToString().ToLowerInvariant()}");
+        parameters.Add($"showUsers={filter.ShowUsers.ToString().ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(filter.Search))
             parameters.Add($"search={Uri.EscapeDataString(filter.Search)}");
         return $"{path}?{string.Join("&", parameters)}";
@@ -730,8 +882,16 @@ public sealed class AdminApiClient(HttpClient http)
         {
             if (response.IsSuccessStatusCode)
                 return;
-            var problem = await response.Content.ReadFromJsonAsync<ApiProblem>(cancellationToken: cancellationToken);
-            throw new InvalidOperationException(problem?.Detail ?? problem?.Message ?? $"The API returned {(int)response.StatusCode}.");
+            var problem = await ReadProblemSafeAsync(response, cancellationToken);
+            var validationMessages = problem?.Errors?.Values
+                .SelectMany(messages => messages ?? [])
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .ToArray() ?? [];
+            throw new InvalidOperationException(problem?.Detail
+                ?? problem?.Message
+                ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+                ?? problem?.Title
+                ?? $"The API returned {(int)response.StatusCode}.");
         }
     }
 
@@ -868,14 +1028,22 @@ public sealed class AdminApiClient(HttpClient http)
                 }
                 if (element.ValueKind == JsonValueKind.Array)
                 {
+                    string? firstValue = null;
                     foreach (var item in element.EnumerateArray())
                     {
                         if (item.ValueKind == JsonValueKind.String)
                         {
                             var val = item.GetString();
-                            if (!string.IsNullOrWhiteSpace(val)) return val;
+                            if (string.IsNullOrWhiteSpace(val)) continue;
+                            firstValue ??= val;
+                            if (claimType is "role" or "roles" or ClaimTypes.Role
+                                && (string.Equals(val, "Admin", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(val, "Administrator", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(val, "Super Admin", StringComparison.OrdinalIgnoreCase)))
+                                return val;
                         }
                     }
+                    if (firstValue is not null) return firstValue;
                 }
             }
         }
@@ -888,7 +1056,11 @@ public sealed class AdminApiClient(HttpClient http)
     private sealed record LoginResponse(bool MfaRequired, string? SessionToken, string? AccessToken, string? Message);
     private sealed record EmailChangeResult(string? Email, string? Message);
     private sealed record MfaStatusResponse(string? Status, string? AccessToken);
-    private sealed record ApiProblem(string? Detail, string? Message, string? Title);
+    private sealed record ApiProblem(
+        string? Detail,
+        string? Message,
+        string? Title,
+        Dictionary<string, string[]?>? Errors = null);
     private sealed record OidcSessionResult(string CompletionUrl);
     private sealed record FacebookSignInSettings(bool Enabled);
     private sealed record PromotionResult(int Recipients);
@@ -914,6 +1086,24 @@ public sealed record AdminUserDetails(AdminUser User, string? BackupEmail, List<
 public sealed record AdminUserSavedSite(Guid Id, string Name, string LoginUrl, string Category, string Description,
     string VerificationStatus, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt, bool HasPassword, bool HasTotpSecret);
 public sealed record AdminGroup(Guid Id, string Name, string Description, int MemberCount, List<Guid> MemberUserIds);
+public sealed record OrganizationSummary(
+    Guid Id,
+    string Name,
+    string? Description,
+    DateTimeOffset CreatedAt,
+    bool IsActive,
+    int ActiveMemberCount,
+    string? MembershipRole,
+    string? MembershipStatus);
+public sealed record OrganizationMember(
+    Guid UserId,
+    string Username,
+    string? FullName,
+    string Role,
+    string Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? JoinedAt);
+public sealed record OrganizationUserLookup(Guid UserId, string Username, string Email, string? FullName);
 public sealed record NotificationGroup(Guid Id, string Name, int MemberCount);
 public sealed record NotificationRecipient(Guid Id, string Username, string Email, string? FullName);
 public sealed class AdminGroupForm
@@ -975,7 +1165,9 @@ public sealed record AdminActivityFilter(
     string? Action = null,
     Guid? UserId = null,
     Guid? GroupId = null,
-    string? Search = null);
+    string? Search = null,
+    bool ShowAdmins = true,
+    bool ShowUsers = true);
 public sealed record AdminPolicy(Guid Id, string PolicyName, string PolicyType, bool IsEnforced, string RulesJson);
 public sealed class AdminPolicyForm { public string PolicyName { get; set; } = ""; public string PolicyType { get; set; } = "Authentication"; public bool IsEnforced { get; set; } = true; public string RulesJson { get; set; } = "{}"; }
 public sealed record AdminRole(string Id, string Name, string Description);

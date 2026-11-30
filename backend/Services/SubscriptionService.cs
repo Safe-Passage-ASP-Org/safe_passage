@@ -460,7 +460,7 @@ public sealed class SubscriptionService(
         AddActivity(userId, "Subscription Cancelled", $"Cancelled subscription {active.PayPalSubscriptionId}", ActivityLogStatus.Success);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return new(SubscriptionFailure.None, ToResponse(active, now));
+        return new(SubscriptionFailure.None, ToFreeResponse());
     }
 
     public async Task<SubscriptionResult<bool>> ProcessWebhookAsync(
@@ -846,14 +846,6 @@ public sealed class SubscriptionService(
     {
         if (subscription.Status == SubscriptionStatus.Active)
             return !subscription.CurrentPeriodEnd.HasValue || subscription.CurrentPeriodEnd.Value > now;
-
-        if (subscription.Status == SubscriptionStatus.Cancelled
-            && subscription.CurrentPeriodEnd.HasValue
-            && subscription.CurrentPeriodEnd.Value > now)
-        {
-            return true;
-        }
-
         return false;
     }
 
@@ -872,7 +864,6 @@ public sealed class SubscriptionService(
     {
         optionsAccessor.Value.Plans.TryGetValue(subscription.PlanCode, out var planOption);
         var hasEntitlement = HasEntitlement(subscription, now);
-        var cancelAtPeriodEnd = subscription.Status == SubscriptionStatus.Cancelled && hasEntitlement;
 
         return new UserSubscriptionResponse(
             hasEntitlement,
@@ -883,8 +874,8 @@ public sealed class SubscriptionService(
             subscription.CurrentPeriodStart,
             subscription.CurrentPeriodEnd,
             subscription.CancelledAt,
-            cancelAtPeriodEnd,
-            subscription.Status == SubscriptionStatus.ApprovalPending ? subscription.ApprovalUrl : null);
+            CancelAtPeriodEnd: false,
+            PendingApprovalUrl: subscription.Status == SubscriptionStatus.ApprovalPending ? subscription.ApprovalUrl : null);
     }
 
     private static UserSubscriptionResponse ToFreeResponse() =>

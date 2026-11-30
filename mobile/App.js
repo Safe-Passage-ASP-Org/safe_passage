@@ -16,6 +16,8 @@ import DevicesScreen from './screens/DevicesScreen';
 import ActivityScreen from './screens/ActivityScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import NotificationsScreen from './screens/NotificationsScreen';
+import OrganizationsScreen from './screens/OrganizationsScreen';
+import OrganizationDetailsScreen from './screens/OrganizationDetailsScreen';
 
 // Services
 import { getToken, logout, validateSession } from './services/AuthService';
@@ -23,6 +25,7 @@ import { setMfaRequestHandler, startMfaRealtime, stopMfaRealtime } from './servi
 import { navigationRef } from './services/NavigationService';
 
 const Stack = createNativeStackNavigator();
+const MainStack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const MainTabs = () => (
@@ -35,6 +38,7 @@ const MainTabs = () => (
           Activity:  focused ? 'list'             : 'list-outline',
           Settings:  focused ? 'settings'         : 'settings-outline',
           Notifications: focused ? 'notifications' : 'notifications-outline',
+          Organizations: focused ? 'business' : 'business-outline',
         };
         return <Ionicons name={icons[route.name]} size={size} color={color} />;
       },
@@ -49,8 +53,24 @@ const MainTabs = () => (
     <Tab.Screen name="Devices"   component={DevicesScreen} />
     <Tab.Screen name="Activity"  component={ActivityScreen} />
     <Tab.Screen name="Notifications" component={NotificationsScreen} />
+    <Tab.Screen name="Organizations" component={OrganizationsScreen} />
     <Tab.Screen name="Settings"  component={SettingsScreen} />
   </Tab.Navigator>
+);
+
+const MainNavigator = () => (
+  <MainStack.Navigator screenOptions={{
+    headerStyle: { backgroundColor: '#0f172a' },
+    headerTintColor: '#fff',
+    contentStyle: { backgroundColor: '#020617' },
+  }}>
+    <MainStack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
+    <MainStack.Screen
+      name="OrganizationDetails"
+      component={OrganizationDetailsScreen}
+      options={{ title: 'Organization' }}
+    />
+  </MainStack.Navigator>
 );
 
 const AppTheme = {
@@ -81,7 +101,7 @@ export default function App() {
     });
     const notificationSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
       if (!navigationRef.isReady()) return;
-      navigationRef.navigate('Main', { screen: 'Notifications' });
+      navigationRef.navigate('Main', { screen: 'Tabs', params: { screen: 'Notifications' } });
     });
     setMfaRequestHandler((details) => {
       if (!navigationRef.isReady()) return;
@@ -158,7 +178,7 @@ export default function App() {
           component={DeviceEnrollmentScreen}
           options={{ headerShown: true, title: 'Set up this phone', headerStyle: { backgroundColor: '#0f172a' }, headerTintColor: '#fff' }}
         />
-        <Stack.Screen name="Main"        component={MainTabs} />
+        <Stack.Screen name="Main"        component={MainNavigator} />
         <Stack.Screen
           name="MfaApproval"
           component={MfaApprovalScreen}
