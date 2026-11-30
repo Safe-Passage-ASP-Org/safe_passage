@@ -672,6 +672,15 @@ public sealed class AdminApiClient(HttpClient http)
         return profile;
     }
 
+    public async Task<bool> IsCurrentSessionValidAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(AccessToken))
+            return false;
+
+        using var response = await http.GetAsync("api/profile", cancellationToken);
+        return response.StatusCode != HttpStatusCode.Unauthorized;
+    }
+
     public async Task<UserProfile> UpdateProfileNameAsync(string name, CancellationToken cancellationToken = default)
     {
         using var response = await http.PutAsJsonAsync("api/profile", new { name }, cancellationToken);
