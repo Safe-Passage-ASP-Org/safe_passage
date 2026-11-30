@@ -12,6 +12,8 @@ namespace SafePassage.Api.Controllers;
 [Route("api/admin/activity")]
 public sealed class AdminActivityController(ApplicationDbContext dbContext) : ControllerBase
 {
+    private static readonly string[] AdminRoles = ["admin", "administrator", "super admin"];
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<AdminActivityRecord>>> GetRecent(
         [FromQuery] DateTimeOffset? from = null,
@@ -26,7 +28,9 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         [FromQuery] int? month = null,
         [FromQuery] DateOnly? fromDate = null,
         [FromQuery] DateOnly? toDate = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool showAdmins = true,
+        [FromQuery] bool showUsers = true)
     {
         var validation = ValidateFilters(from, to, year, month, fromDate, toDate, status);
         if (validation is not null)
@@ -34,7 +38,7 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         if (groupId.HasValue && !await dbContext.Groups.AnyAsync(group => group.Id == groupId, cancellationToken))
             return BadRequest(new { message = "The selected group does not exist." });
 
-        var query = BuildQuery(from, to, status, search, action, userId, groupId, year, month, fromDate, toDate);
+        var query = BuildQuery(from, to, status, search, action, userId, groupId, year, month, fromDate, toDate, showAdmins, showUsers);
         var boundedLimit = Math.Clamp(limit, 1, 2000);
         var orderedQuery = dbContext.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
             ? query.OrderByDescending(log => log.Timestamp.ToString())
@@ -117,7 +121,9 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         [FromQuery] int? month = null,
         [FromQuery] DateOnly? fromDate = null,
         [FromQuery] DateOnly? toDate = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool showAdmins = true,
+        [FromQuery] bool showUsers = true)
     {
         var validation = ValidateFilters(from, to, year, month, fromDate, toDate, status);
         if (validation is not null)
@@ -125,7 +131,7 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         if (groupId.HasValue && !await dbContext.Groups.AnyAsync(group => group.Id == groupId, cancellationToken))
             return BadRequest(new { message = "The selected group does not exist." });
 
-        var query = BuildQuery(from, to, status, search, action, userId, groupId, year, month, fromDate, toDate);
+        var query = BuildQuery(from, to, status, search, action, userId, groupId, year, month, fromDate, toDate, showAdmins, showUsers);
         var since24h = DateTimeOffset.UtcNow.AddHours(-24);
         var totalCount = await query.CountAsync(cancellationToken);
         var mfaEvents = await query.CountAsync(
@@ -143,7 +149,9 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
             year,
             month,
             fromDate,
-            toDate);
+            toDate,
+            showAdmins,
+            showUsers);
         var mfaLast24h = await recentQuery.CountAsync(
             log => log.Action.ToLower().Contains("mfa"),
             cancellationToken);
@@ -187,7 +195,9 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         int? year,
         int? month,
         DateOnly? fromDate,
-        DateOnly? toDate)
+        DateOnly? toDate,
+        bool showAdmins,
+        bool showUsers)
     {
         var query = dbContext.ActivityLogs.AsNoTracking();
         if (dbContext.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
@@ -227,6 +237,19 @@ public sealed class AdminActivityController(ApplicationDbContext dbContext) : Co
         }
         if (userId.HasValue)
             query = query.Where(log => (log.TargetUserId ?? log.UserId) == userId.Value);
+        if (showAdmins != showUsers)
+        {
+            var adminOnly = showAdmins;
+            query = query.Where(log => dbContext.Users.Any(user =>
+                user.Id == (log.TargetUserId ?? log.UserId ?? Guid.Empty)
+                && (adminOnly
+                    ? AdminRoles.Contains(user.Role.ToLower())
+                    : !AdminRoles.Contains(user.Role.ToLower()))));
+        }
+        else if (!showAdmins)
+        {
+            query = query.Where(_ => false);
+        }
         if (groupId.HasValue)
         {
             var selectedGroupId = groupId.Value;
