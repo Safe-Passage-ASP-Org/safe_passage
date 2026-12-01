@@ -82,13 +82,14 @@ public sealed class SubscriptionServiceTests
     }
 
     [Fact]
-    public async Task CancelSubscriptionAsync_DowngradesToFreeImmediately()
+    public async Task CancelSubscriptionAsync_RetainsEntitlementUntilPeriodEnd()
     {
         await using var db = CreateDbContext();
         var user = SeedUser(db);
         var payMongo = new FakePayMongoClient();
         var service = CreateService(db, payMongo);
 
+        var periodEnd = DateTimeOffset.UtcNow.AddDays(25);
         db.UserSubscriptions.Add(new UserSubscription
         {
             Id = Guid.NewGuid(),
@@ -98,24 +99,43 @@ public sealed class SubscriptionServiceTests
             PlanCode = "pro-monthly",
             Status = SubscriptionStatus.Active,
             CurrentPeriodStart = DateTimeOffset.UtcNow.AddDays(-5),
-            CurrentPeriodEnd = DateTimeOffset.UtcNow.AddDays(25)
+            CurrentPeriodEnd = periodEnd
         });
         await db.SaveChangesAsync();
 
         var cancelled = await service.CancelSubscriptionAsync(user.Id, "Testing");
         Assert.Equal(SubscriptionFailure.None, cancelled.Failure);
-        Assert.Equal("Free", cancelled.Data!.Status);
-        Assert.False(cancelled.Data.HasActiveEntitlement);
-        Assert.False(cancelled.Data.CancelAtPeriodEnd);
-        Assert.Null(cancelled.Data.PlanCode);
+        Assert.Equal("Cancelled", cancelled.Data!.Status);
+        Assert.True(cancelled.Data.HasActiveEntitlement);
+        Assert.True(cancelled.Data.CancelAtPeriodEnd);
+        Assert.Equal("pro-monthly", cancelled.Data.PlanCode);
+        Assert.Equal(periodEnd, cancelled.Data.CurrentPeriodEnd);
+
+        var current = await service.GetUserSubscriptionAsync(user.Id);
+        Assert.Equal("Cancelled", current.Status);
+        Assert.True(current.HasActiveEntitlement);
+        Assert.Equal("pro-monthly", current.PlanCode);
 
         var entitlements = await service.GetUserEntitlementsAsync(user.Id);
-        Assert.False(entitlements.IsPro);
-        Assert.Equal("free", entitlements.PlanCode);
-        Assert.Equal(2, entitlements.MaxTrustedDevices);
-        Assert.Equal(5, entitlements.MaxSavedSites);
-        Assert.Equal(7, entitlements.ActivityHistoryDays);
-        Assert.False(entitlements.CanGenerateTotpCodes);
+        Assert.True(entitlements.IsPro);
+        Assert.Equal("pro-monthly", entitlements.PlanCode);
+        Assert.Null(entitlements.MaxTrustedDevices);
+        Assert.Null(entitlements.MaxSavedSites);
+        Assert.Equal(90, entitlements.ActivityHistoryDays);
+        Assert.True(entitlements.CanGenerateTotpCodes);
+
+        var storedSubscription = await db.UserSubscriptions.SingleAsync();
+        storedSubscription.CurrentPeriodEnd = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await db.SaveChangesAsync();
+
+        var expired = await service.GetUserSubscriptionAsync(user.Id);
+        Assert.Equal("Free", expired.Status);
+        Assert.False(expired.HasActiveEntitlement);
+        Assert.Null(expired.PlanCode);
+
+        var expiredEntitlements = await service.GetUserEntitlementsAsync(user.Id);
+        Assert.False(expiredEntitlements.IsPro);
+        Assert.Equal("free", expiredEntitlements.PlanCode);
     }
 
     [Fact]
