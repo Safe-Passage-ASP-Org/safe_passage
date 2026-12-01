@@ -526,7 +526,9 @@ else
         {
             Current = await Api.CancelSubscriptionAsync("Cancelled by user in Web Portal");
             History = await Api.GetSubscriptionHistoryAsync();
-            SuccessMessage = "Your subscription has been cancelled. Your account now has Free plan access.";
+            SuccessMessage = Current.CancelAtPeriodEnd && Current.CurrentPeriodEnd.HasValue
+                ? $"Your subscription has been cancelled. You can keep using {Current.PlanName} until {Current.CurrentPeriodEnd.Value.ToLocalTime():MMM dd, yyyy}."
+                : "Your subscription has been cancelled.";
         }
         catch (Exception ex)
         {
