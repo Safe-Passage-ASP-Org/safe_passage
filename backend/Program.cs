@@ -796,11 +796,15 @@ using (var scope = app.Services.CreateScope())
                 : "http://localhost:5092");
         var financeDemoLaunchUrl = app.Configuration["FinanceDemo:LaunchUrl"]
             ?? new Uri(new Uri(frontendBaseUrl.TrimEnd('/') + "/"), "finance-demo").ToString();
+        var teamWorkspaceLaunchUrl = app.Configuration["DemoApps:TeamWorkspaceLaunchUrl"]
+            ?? new Uri(new Uri(frontendBaseUrl.TrimEnd('/') + "/"), "team-workspace").ToString();
+        var learningHubLaunchUrl = app.Configuration["DemoApps:LearningHubLaunchUrl"]
+            ?? new Uri(new Uri(frontendBaseUrl.TrimEnd('/') + "/"), "learning-hub").ToString();
         var seedDemoData = app.Environment.IsDevelopment()
             || app.Configuration.GetValue<bool>("Database:SeedDemoData");
         if (seedDemoData)
         {
-            DbInitializer.Initialize(dbContext, passwordHasher, financeDemoLaunchUrl);
+            DbInitializer.Initialize(dbContext, passwordHasher, financeDemoLaunchUrl, teamWorkspaceLaunchUrl, learningHubLaunchUrl);
         }
         else
         {
@@ -809,7 +813,9 @@ using (var scope = app.Services.CreateScope())
                 passwordHasher,
                 app.Configuration["AdminBootstrap:Email"],
                 app.Configuration["AdminBootstrap:Password"],
-                financeDemoLaunchUrl);
+                financeDemoLaunchUrl,
+                teamWorkspaceLaunchUrl,
+                learningHubLaunchUrl);
         }
     }
     catch (Exception ex)
