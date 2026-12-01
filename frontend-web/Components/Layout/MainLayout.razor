@@ -74,7 +74,7 @@
                                     <div class="sp-notification-list">
                                         @foreach (var item in AdminNotifications.Items)
                                         {
-                                            <a class="sp-notification-item" href="@item.Href" @onclick="CloseNotificationPanel">
+                                            <a class="sp-notification-item" href="@item.Href" @onclick="() => OpenAdminNotificationAsync(item)" @onclick:preventDefault>
                                                 <span class="sp-notification-mark @NotificationMarkClass(item.Category)" aria-hidden="true">@NotificationMark(item.Category)</span>
                                                 <span class="sp-notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d · h:mm tt")</time></span>
                                             </a>
@@ -128,7 +128,7 @@
                                     <div class="sp-notification-list">
                                         @foreach (var item in UserNotifications.Items.Take(6))
                                         {
-                                            <a class="sp-notification-item @UnreadClass(item)" href="@(item.Href ?? "/notifications")" @onclick="() => OpenUserNotificationAsync(item)">
+                                            <a class="sp-notification-item @UnreadClass(item)" href="@(item.Href ?? "/notifications")" @onclick="() => OpenUserNotificationAsync(item)" @onclick:preventDefault>
                                                 <span class="sp-notification-mark default" aria-hidden="true">•</span>
                                                 <span class="sp-notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d · h:mm tt")</time></span>
                                             </a>
@@ -360,7 +360,20 @@
         if (item.ReadAt is null)
             await UserNotifications.MarkReadAsync(item.Id, _notificationRefreshCancellation.Token);
         CloseNotificationPanel();
+        Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
     }
+    private void OpenAdminNotificationAsync(SafePassage.Web.Services.AdminNotification item)
+    {
+        CloseNotificationPanel();
+        Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
+    }
+    private static string GetInternalNotificationPath(string? href) =>
+        !string.IsNullOrWhiteSpace(href)
+        && href.StartsWith('/')
+        && !href.StartsWith("//", StringComparison.Ordinal)
+        && !href.Contains('\\')
+            ? href
+            : "/notifications";
     private Task MarkAllUserNotificationsReadAsync() =>
         UserNotifications.MarkAllReadAsync(_notificationRefreshCancellation.Token);
     private static string NotificationMark(string category) => category switch
