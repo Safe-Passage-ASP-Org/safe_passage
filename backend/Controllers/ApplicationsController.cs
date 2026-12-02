@@ -29,6 +29,7 @@ public sealed class ApplicationsController(
                 application.LaunchUrl,
                 application.UserAccess.Count,
                 application.GroupAccess.Count,
+                application.OrganizationAccess.Count,
                 application.ClientId,
                 application.ClientType,
                 application.RedirectUris,
@@ -57,6 +58,7 @@ public sealed class ApplicationsController(
                 candidate.LaunchUrl,
                 candidate.UserAccess.Count,
                 candidate.GroupAccess.Count,
+                candidate.OrganizationAccess.Count,
                 candidate.ClientId,
                 candidate.ClientType,
                 candidate.RedirectUris,
@@ -81,7 +83,9 @@ public sealed class ApplicationsController(
             .Where(access => access.ApplicationId == id).Select(access => access.UserId).ToListAsync(cancellationToken);
         var groups = await dbContext.ApplicationGroupAccesses.AsNoTracking()
             .Where(access => access.ApplicationId == id).Select(access => access.GroupId).ToListAsync(cancellationToken);
-        return Ok(new ApplicationAccessSummary(users, groups));
+        var organizations = await dbContext.ApplicationOrganizationAccesses.AsNoTracking()
+            .Where(access => access.ApplicationId == id).Select(access => access.OrganizationId).ToListAsync(cancellationToken);
+        return Ok(new ApplicationAccessSummary(users, groups, organizations));
     }
 
     [HttpPut("{id:guid}/access")]
@@ -92,20 +96,25 @@ public sealed class ApplicationsController(
         if (!exists) return NotFound();
         var userIds = (request.UserIds ?? []).Distinct().ToList();
         var groupIds = (request.GroupIds ?? []).Distinct().ToList();
+        var organizationIds = (request.OrganizationIds ?? []).Distinct().ToList();
         if (await dbContext.Users.CountAsync(user => userIds.Contains(user.Id), cancellationToken) != userIds.Count
-            || await dbContext.Groups.CountAsync(group => groupIds.Contains(group.Id), cancellationToken) != groupIds.Count)
-            return BadRequest(new { message = "One or more selected users or groups no longer exist." });
+            || await dbContext.Groups.CountAsync(group => groupIds.Contains(group.Id), cancellationToken) != groupIds.Count
+            || await dbContext.Organizations.CountAsync(organization => organizationIds.Contains(organization.Id), cancellationToken) != organizationIds.Count)
+            return BadRequest(new { message = "One or more selected users, groups, or organizations no longer exist." });
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existingUsers = await dbContext.ApplicationUserAccesses.Where(access => access.ApplicationId == id).ToListAsync(cancellationToken);
         var existingGroups = await dbContext.ApplicationGroupAccesses.Where(access => access.ApplicationId == id).ToListAsync(cancellationToken);
+        var existingOrganizations = await dbContext.ApplicationOrganizationAccesses.Where(access => access.ApplicationId == id).ToListAsync(cancellationToken);
         dbContext.ApplicationUserAccesses.RemoveRange(existingUsers);
         dbContext.ApplicationGroupAccesses.RemoveRange(existingGroups);
+        dbContext.ApplicationOrganizationAccesses.RemoveRange(existingOrganizations);
         dbContext.ApplicationUserAccesses.AddRange(userIds.Select(userId => new ApplicationUserAccess { ApplicationId = id, UserId = userId }));
         dbContext.ApplicationGroupAccesses.AddRange(groupIds.Select(groupId => new ApplicationGroupAccess { ApplicationId = id, GroupId = groupId }));
+        dbContext.ApplicationOrganizationAccesses.AddRange(organizationIds.Select(organizationId => new ApplicationOrganizationAccess { ApplicationId = id, OrganizationId = organizationId }));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Ok(new ApplicationAccessSummary(userIds, groupIds));
+        return Ok(new ApplicationAccessSummary(userIds, groupIds, organizationIds));
     }
 
     [HttpPost]
@@ -273,9 +282,9 @@ public sealed class ApplicationsController(
         else await oidcApplications.UpdateAsync(old, descriptor, ct);
         return secret;
     }
-    private static ApplicationSummary ToSummary(Application app, int users, int groups, string? secret = null) => new(app.Id, app.Name, app.Description, app.LaunchUrl, users, groups, app.ClientId, app.ClientType, app.RedirectUris, app.PostLogoutRedirectUris, app.AllowedScopes, app.IsPublished, app.AllowAccessRequests, app.Category, app.AutoFillUsername, !string.IsNullOrEmpty(app.EncryptedAutoFillPassword), secret);
+    private static ApplicationSummary ToSummary(Application app, int users, int groups, string? secret = null) => new(app.Id, app.Name, app.Description, app.LaunchUrl, users, groups, app.OrganizationAccess.Count, app.ClientId, app.ClientType, app.RedirectUris, app.PostLogoutRedirectUris, app.AllowedScopes, app.IsPublished, app.AllowAccessRequests, app.Category, app.AutoFillUsername, !string.IsNullOrEmpty(app.EncryptedAutoFillPassword), secret);
     public sealed record ApplicationRequest(string? Name, string? Description, string? ClientType = null, string? RedirectUris = null, string? PostLogoutRedirectUris = null, string? AllowedScopes = null, string? LaunchUrl = null, bool? IsPublished = null, bool? AllowAccessRequests = null, string? LoginUrl = null, string? Category = null, string? AutoFillUsername = null, string? AutoFillPassword = null);
-    public sealed record ApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, int UserAccessCount, int GroupAccessCount, string? ClientId, string ClientType, string RedirectUris, string PostLogoutRedirectUris, string AllowedScopes, bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, string? ClientSecret = null);
-    public sealed record ApplicationAccessRequest(List<Guid>? UserIds, List<Guid>? GroupIds);
-    public sealed record ApplicationAccessSummary(List<Guid> UserIds, List<Guid> GroupIds);
+    public sealed record ApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, int UserAccessCount, int GroupAccessCount, int OrganizationAccessCount, string? ClientId, string ClientType, string RedirectUris, string PostLogoutRedirectUris, string AllowedScopes, bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, string? ClientSecret = null);
+    public sealed record ApplicationAccessRequest(List<Guid>? UserIds, List<Guid>? GroupIds, List<Guid>? OrganizationIds = null);
+    public sealed record ApplicationAccessSummary(List<Guid> UserIds, List<Guid> GroupIds, List<Guid> OrganizationIds);
 }

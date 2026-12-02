@@ -26,6 +26,7 @@ public sealed class ApplicationDbContext(
     public DbSet<UserGroup> UserGroups => Set<UserGroup>();
     public DbSet<ApplicationUserAccess> ApplicationUserAccesses => Set<ApplicationUserAccess>();
     public DbSet<ApplicationGroupAccess> ApplicationGroupAccesses => Set<ApplicationGroupAccess>();
+    public DbSet<ApplicationOrganizationAccess> ApplicationOrganizationAccesses => Set<ApplicationOrganizationAccess>();
     public DbSet<ApplicationAccessRequest> ApplicationAccessRequests => Set<ApplicationAccessRequest>();
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<SubscriptionWebhookEvent> SubscriptionWebhookEvents => Set<SubscriptionWebhookEvent>();
@@ -347,6 +348,16 @@ public sealed class ApplicationDbContext(
                     "CK_OrganizationMemberships_Status",
                     "\"Status\" IN ('Invited', 'Active', 'Revoked')");
             });
+        });
+
+        modelBuilder.Entity<ApplicationOrganizationAccess>(entity =>
+        {
+            entity.HasKey(access => new { access.ApplicationId, access.OrganizationId });
+            entity.HasIndex(access => access.OrganizationId);
+            entity.HasOne(access => access.Application).WithMany(application => application.OrganizationAccess)
+                .HasForeignKey(access => access.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(access => access.Organization).WithMany()
+                .HasForeignKey(access => access.OrganizationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Device>(entity =>

@@ -564,6 +564,21 @@ namespace SafePassage.Api.Data.Migrations
                     b.ToTable("ApplicationGroupAccesses");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.ApplicationOrganizationAccess", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ApplicationId", "OrganizationId");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.ToTable("ApplicationOrganizationAccesses");
+                });
+
             modelBuilder.Entity("SafePassage.Api.Models.ApplicationUserAccess", b =>
                 {
                     b.Property<Guid>("ApplicationId")
@@ -1100,6 +1115,25 @@ namespace SafePassage.Api.Data.Migrations
                     b.Navigation("Group");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.ApplicationOrganizationAccess", b =>
+                {
+                    b.HasOne("SafePassage.Api.Models.Application", "Application")
+                        .WithMany("OrganizationAccess")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SafePassage.Api.Models.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Organization");
+                });
+
             modelBuilder.Entity("SafePassage.Api.Models.ApplicationUserAccess", b =>
                 {
                     b.HasOne("SafePassage.Api.Models.Application", "Application")
@@ -1185,6 +1219,8 @@ namespace SafePassage.Api.Data.Migrations
                     b.Navigation("AccessRequests");
 
                     b.Navigation("GroupAccess");
+
+                    b.Navigation("OrganizationAccess");
 
                     b.Navigation("UserAccess");
                 });

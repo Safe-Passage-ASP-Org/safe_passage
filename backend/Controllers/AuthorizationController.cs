@@ -55,6 +55,13 @@ public sealed class AuthorizationController(
         if (!assigned && user is not null && app is not null)
             assigned = await db.ApplicationGroupAccesses.AnyAsync(x => x.ApplicationId == app.Id
                 && db.UserGroups.Any(g => g.UserId == user.Id && g.GroupId == x.GroupId), cancellationToken);
+        if (!assigned && user is not null && app is not null)
+            assigned = await db.ApplicationOrganizationAccesses.AnyAsync(access => access.ApplicationId == app.Id
+                && db.Organizations.Any(organization => organization.Id == access.OrganizationId
+                    && organization.IsActive
+                    && db.OrganizationMemberships.Any(membership => membership.OrganizationId == organization.Id
+                        && membership.UserId == user.Id
+                        && membership.Status == OrganizationMembershipStatus.Active)), cancellationToken);
         if (!assigned) return Forbid("oidc");
 
         var policy = await policyEvaluator.EvaluateAsync(cancellationToken);
