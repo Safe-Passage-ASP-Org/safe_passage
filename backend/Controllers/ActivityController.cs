@@ -56,6 +56,7 @@ public sealed class ActivityController(ApplicationDbContext dbContext, ISubscrip
             var isSuccess = log.Status == ActivityLogStatus.Success;
             var (icon, color) = log.Action.ToLowerInvariant() switch
             {
+                var a when a.Contains("new device registered") && isSuccess => ("warning", "#f59e0b"),
                 var a when a.Contains("login") && isSuccess => ("log-in", "#10b981"),
                 var a when a.Contains("login") && !isSuccess => ("close-circle", "#ef4444"),
                 var a when a.Contains("mfa") && isSuccess => ("shield-checkmark", "#10b981"),

@@ -18,7 +18,7 @@ namespace SafePassage.Api.Tests;
 public sealed class ZeroTrustAuditAndSessionTests
 {
     [Fact]
-    public async Task RegisterAsync_BlocksNonCompliantPosture_AndRequiresApprovalForSecondDevice()
+    public async Task RegisterAsync_BlocksNonCompliantPosture_AndTrustsSecondDeviceWithSecurityAlert()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -29,10 +29,11 @@ public sealed class ZeroTrustAuditAndSessionTests
             Id = Guid.NewGuid(),
             Username = "enroll-user",
             Email = "enroll@example.test",
-            PasswordHash = "hash",
             IsActive = true,
             IsEmailVerified = true
         };
+        var passwordHasher = new PasswordHasher<User>();
+        user.PasswordHash = passwordHasher.HashPassword(user, "correct-password");
         dbContext.Users.Add(user);
         dbContext.SecurityPolicies.Add(new SecurityPolicy
         {
@@ -73,8 +74,14 @@ public sealed class ZeroTrustAuditAndSessionTests
         Assert.Equal("ACTIVE", first.Response?.Status);
         Assert.Equal("TRUSTED", first.Response?.TrustStatus);
 
-        var second = await service.RegisterAsync(user.Id, new DeviceRegistrationRequest
+        var pendingRegistration = new PendingDeviceRegistrationService(
+            dbContext,
+            passwordHasher,
+            service);
+        var second = await pendingRegistration.RegisterAsync(new PendingDeviceRegistrationRequest
         {
+            Username = user.Username,
+            Password = "correct-password",
             DeviceId = "dev-2",
             DeviceName = "Secondary Phone",
             DeviceType = "Phone",
@@ -83,9 +90,134 @@ public sealed class ZeroTrustAuditAndSessionTests
             Posture = new DevicePostureRequest(ScreenLockEnabled: true, IsRootedOrJailbroken: false)
         }, CancellationToken.None);
 
+        Assert.NotNull(second);
         Assert.Equal(DeviceManagementFailure.None, second.Failure);
-        Assert.Equal("PENDING_APPROVAL", second.Response?.Status);
-        Assert.Equal("UNTRUSTED", second.Response?.TrustStatus);
+        Assert.Equal("ACTIVE", second.Response?.Status);
+        Assert.Equal("TRUSTED", second.Response?.TrustStatus);
+
+        var activity = await dbContext.ActivityLogs.SingleAsync(log =>
+            log.DeviceId == "dev-2" && log.Action == "New Device Registered");
+        Assert.Contains("Was this you?", activity.Reason);
+        var notification = await dbContext.UserNotifications.SingleAsync(item =>
+            item.UserId == user.Id && item.Message.Contains("Secondary Phone"));
+        Assert.Equal("Security", notification.Category);
+        Assert.Equal("New device registered", notification.Title);
+        Assert.Contains("Was this you?", notification.Message);
+        Assert.Equal("/devices", notification.Href);
+    }
+
+    [Fact]
+    public async Task RevokeEndpoint_AllowsOwnerToDisableDeviceAndForbidsOtherUsers()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var dbContext = CreateDbContext(connection);
+
+        var owner = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "device-owner",
+            Email = "owner@example.test",
+            PasswordHash = "hash",
+            IsActive = true
+        };
+        var otherUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "other-user",
+            Email = "other@example.test",
+            PasswordHash = "hash",
+            IsActive = true
+        };
+        var device = new Device
+        {
+            Id = Guid.NewGuid(),
+            UserId = owner.Id,
+            DeviceId = "owner-phone",
+            DeviceName = "Owner Phone",
+            DeviceType = "Phone",
+            OS = "Android 15",
+            Status = DeviceStatus.Active,
+            TrustStatus = DeviceTrustStatus.Trusted
+        };
+        dbContext.Users.AddRange(owner, otherUser);
+        dbContext.Devices.Add(device);
+        await dbContext.SaveChangesAsync();
+
+        var otherController = CreateDeviceController(dbContext, otherUser.Id);
+        var forbidden = await otherController.Revoke(device.Id, CancellationToken.None);
+        Assert.IsType<ForbidResult>(forbidden.Result);
+        Assert.Equal(DeviceStatus.Active, (await dbContext.Devices.SingleAsync()).Status);
+
+        var ownerController = CreateDeviceController(dbContext, owner.Id);
+        var revoked = await ownerController.Revoke(device.Id, CancellationToken.None);
+        Assert.IsType<OkObjectResult>(revoked.Result);
+        Assert.Equal(DeviceStatus.Disabled, (await dbContext.Devices.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task PendingRegistration_ActivatesMatchingLegacyPendingDevice()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var dbContext = CreateDbContext(connection);
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "pending-enroll-user",
+            Email = "pending-enroll@example.test",
+            IsActive = true
+        };
+        var passwordHasher = new PasswordHasher<User>();
+        user.PasswordHash = passwordHasher.HashPassword(user, "correct-password");
+        var pendingSigningKey = CreateSigningPublicKey();
+        dbContext.Users.Add(user);
+        dbContext.Devices.AddRange(
+            new Device
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                DeviceId = "primary-device",
+                DeviceName = "Primary Phone",
+                DeviceType = "Phone",
+                OS = "Android 15",
+                SigningPublicKey = CreateSigningPublicKey(),
+                Status = DeviceStatus.Active,
+                TrustStatus = DeviceTrustStatus.Trusted
+            },
+            new Device
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                DeviceId = "pending-device",
+                DeviceName = "Pending Phone",
+                DeviceType = "Phone",
+                OS = "Android 15",
+                SigningPublicKey = pendingSigningKey,
+                Status = DeviceStatus.PendingApproval,
+                TrustStatus = DeviceTrustStatus.Untrusted
+            });
+        await dbContext.SaveChangesAsync();
+
+        var service = new DeviceManagementService(dbContext);
+        var pendingRegistration = new PendingDeviceRegistrationService(dbContext, passwordHasher, service);
+        var result = await pendingRegistration.RegisterAsync(new PendingDeviceRegistrationRequest
+        {
+            Username = user.Username,
+            Password = "correct-password",
+            DeviceId = "pending-device",
+            DeviceName = "Pending Phone",
+            DeviceType = "Phone",
+            OS = "Android 15",
+            SigningPublicKey = pendingSigningKey
+        }, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("ACTIVE", result.Response?.Status);
+        Assert.Equal("TRUSTED", result.Response?.TrustStatus);
+        Assert.Contains(await dbContext.UserNotifications.ToListAsync(),
+            item => item.Message.Contains("Was this you?"));
     }
 
     [Fact]
@@ -201,6 +333,20 @@ public sealed class ZeroTrustAuditAndSessionTests
         dbContext.Database.EnsureCreated();
         return dbContext;
     }
+
+    private static DeviceController CreateDeviceController(ApplicationDbContext dbContext, Guid userId) =>
+        new(new DeviceManagementService(dbContext), null!, null!, dbContext)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                        "test"))
+                }
+            }
+        };
 
     private static string CreateSigningPublicKey()
     {

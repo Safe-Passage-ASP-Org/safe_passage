@@ -236,14 +236,21 @@ public sealed class DeviceController(
     }
 
     /// <summary>Revokes and disables a registered device.</summary>
-    [Authorize(Roles = "Admin,Administrator,Super Admin")]
+    [Authorize]
     [HttpPut("{id:guid}/revoke")]
     [ProducesResponseType<DeviceResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<DeviceResponse>> Revoke(Guid id, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+
+        var device = await deviceManagement.GetByIdAsync(id, cancellationToken);
+        if (device.Failure != DeviceManagementFailure.None)
+            return ToProblem(device.Failure);
+        if (!IsAdministrator() && device.Response!.UserId != actorId)
+            return Forbid();
 
         var result = await deviceManagement.RevokeAsync(id, actorId, cancellationToken);
         return result.Failure == DeviceManagementFailure.None
