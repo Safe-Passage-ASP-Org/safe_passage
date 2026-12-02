@@ -84,6 +84,11 @@ public sealed class SharedDeviceEnrollmentTests
 
     private sealed class TestJwtTokenService : IJwtTokenService
     {
-        public string CreateAccessToken(User user, string? deviceId = null, string? authContext = null, DateTimeOffset? authContextExpiresAt = null) => "test-token";
+        public string CreateAccessToken(
+            User user,
+            string? deviceId = null,
+            string? authContext = null,
+            DateTimeOffset? authContextExpiresAt = null,
+            string? browserOrigin = null) => "test-token";
     }
 }

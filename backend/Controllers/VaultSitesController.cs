@@ -133,6 +133,8 @@ public sealed class VaultSitesController(
         var site = await dbContext.VaultSites.AsNoTracking().SingleOrDefaultAsync(
             candidate => candidate.Id == id && candidate.UserId == userId && candidate.VerificationStatus == "Verified", cancellationToken);
         if (site is null) return NotFound(new { message = "This saved site is not verified or is unavailable." });
+        if (!BrowserAccessTokenScope.AllowsOrigin(User, site.Origin))
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Site access denied", detail: "This authorization is for a different website.");
         var entitlements = await GetEntitlementsAsync(userId, cancellationToken);
         if (!entitlements.IsPro && entitlements.MaxSavedSites is { } siteLimit)
         {

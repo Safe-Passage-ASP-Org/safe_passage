@@ -264,16 +264,12 @@ async function resendSiteApproval(apiUrl, origin) {
   return { message: body.message || 'Approval request resent.' };
 }
 
-async function loginToSafePassage({ apiUrl, username, password, deviceId, method = 'mobileApproval', secretKey }) {
+async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
   const base = (apiUrl || DEFAULT_API_URL).replace(/\/+$/, '');
-  const usingSecretKey = method === 'secretKey';
-  if (!usingSecretKey && method !== 'mobileApproval') throw new Error('Choose a Safe Passage sign-in method.');
-  const res = await fetch(`${base}${usingSecretKey ? '/api/auth/extension/secret-key' : '/api/auth/login'}`, {
+  const res = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(usingSecretKey
-      ? { secretKey }
-      : { username, password, deviceId: deviceId || undefined }),
+    body: JSON.stringify({ username, password, deviceId: deviceId || undefined }),
   });
 
   const body = await res.json().catch(() => ({}));
@@ -282,7 +278,7 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId, method
   }
 
   let token = body.accessToken || '';
-  if (!usingSecretKey && body.mfaRequired && body.sessionToken) {
+  if (body.mfaRequired && body.sessionToken) {
     token = await waitForMfaApproval(base, body.sessionToken);
   }
 
@@ -295,6 +291,21 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId, method
   });
 
   return { ok: true, username: body.username || username || 'Safe Passage user' };
+}
+
+async function requestSecretKeyAccess(state, origin, secretKey) {
+  const res = await fetch(`${state.apiUrl}/api/integrations/access/secret-key`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${state.accessToken}`,
+    },
+    body: JSON.stringify({ origin, secretKey }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || body.title || `Could not authorize this site (${res.status})`);
+  if (!body.accessToken) throw new Error('Safe Passage did not create a site authorization.');
+  return body.accessToken;
 }
 
 async function verifyAccess(apiUrl, accessToken, applicationId) {
@@ -424,7 +435,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const approvalKey = `approval:${site.origin}`;
       const existingApproval = (await chrome.storage.session.get(approvalKey))[approvalKey];
       let approvedToken;
-      if (existingApproval?.token && existingApproval.expiresAt > Date.now()) {
+      if (msg.method === 'secretKey') {
+        if (!msg.secretKey?.trim()) throw new Error('Enter your Safe Passage account secret key.');
+        approvedToken = await requestSecretKeyAccess(state, site.origin, msg.secretKey.trim());
+      } else if (msg.method && msg.method !== 'mobileApproval') {
+        throw new Error('Choose a Safe Passage sign-in method.');
+      } else if (existingApproval?.token && existingApproval.expiresAt > Date.now()) {
         approvedToken = existingApproval.token;
       } else if (!approvalFlows.has(site.origin)) {
         const approvalFlow = requestSiteApproval(state.apiUrl, state.accessToken, site.origin, sender.tab?.id);

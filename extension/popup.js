@@ -97,32 +97,23 @@ async function refresh() {
   }
 }
 
-async function signInToExtension(method) {
-  const btn = document.getElementById(method === 'secretKey' ? 'secretKeyLoginBtn' : 'loginBtn');
+async function signInToExtension() {
+  const btn = document.getElementById('loginBtn');
   const statusMsg = document.getElementById('statusMsg');
-  const secretKey = document.getElementById('loginSecretKey').value.trim();
   const username = document.getElementById('loginUser').value.trim();
   const password = document.getElementById('loginPass').value;
-  if (method === 'secretKey' && !secretKey) {
-    statusMsg.textContent = 'Enter your Safe Passage account secret key.';
-    return;
-  }
-  if (method === 'mobileApproval' && (!username || !password)) {
+  if (!username || !password) {
     statusMsg.textContent = 'Enter your Safe Passage username and password.';
     return;
   }
   btn.disabled = true;
-  statusMsg.textContent = method === 'secretKey'
-    ? 'Signing in with your account secret key...'
-    : 'Signing in and sending a mobile approval request...';
+  statusMsg.textContent = 'Signing in and sending a mobile approval request...';
 
   const res = await send({
     type: 'LOGIN',
-    method,
     apiUrl: document.getElementById('apiUrl').value.trim(),
     username,
     password,
-    secretKey,
   });
 
   btn.disabled = false;
@@ -130,7 +121,6 @@ async function signInToExtension(method) {
     statusMsg.textContent = res?.error || 'Login failed';
     return;
   }
-  document.getElementById('loginSecretKey').value = '';
   document.getElementById('loginPass').value = '';
   await refresh();
   const tab = await getActiveTab();
@@ -139,19 +129,7 @@ async function signInToExtension(method) {
   }
 }
 
-document.getElementById('loginBtn').addEventListener('click', () => signInToExtension('mobileApproval'));
-document.getElementById('secretKeyLoginBtn').addEventListener('click', () => signInToExtension('secretKey'));
-
-function updateSignInMethodPanels() {
-  const method = document.querySelector('input[name="extensionSignInMethod"]:checked')?.value;
-  document.getElementById('secretKeyLoginPanel').classList.toggle('hidden', method !== 'secretKey');
-  document.getElementById('mobileApprovalLoginPanel').classList.toggle('hidden', method !== 'mobileApproval');
-  if (method) document.getElementById('statusMsg').textContent = 'Enter the details for your selected sign-in method.';
-}
-
-document.querySelectorAll('input[name="extensionSignInMethod"]').forEach((input) => {
-  input.addEventListener('change', updateSignInMethodPanels);
-});
+document.getElementById('loginBtn').addEventListener('click', signInToExtension);
 
 document.getElementById('logoutBtn').addEventListener('click', async () => {
   await send({ type: 'LOGOUT' });

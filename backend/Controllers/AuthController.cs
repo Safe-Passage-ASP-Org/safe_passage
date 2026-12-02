@@ -26,7 +26,6 @@ public sealed class AuthController(
     IConfiguration configuration,
     IPasswordHasher<User> passwordHasher,
     IActivationEmailSender activationEmailSender,
-    IJwtTokenService jwtTokenService,
     ILogger<AuthController> logger) : ControllerBase
 {
     [HttpGet("facebook/enabled")]
@@ -453,93 +452,7 @@ public sealed class AuthController(
         return ToProblem(result.Failure);
     }
 
-    /// <summary>Authenticates a regular user in the browser extension using their account secret key.</summary>
-    [HttpPost("extension/secret-key")]
-    [AllowAnonymous]
-    [ProducesResponseType<ExtensionSecretKeyLoginResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> LoginWithExtensionSecretKey(
-        [FromBody] ExtensionSecretKeyLoginRequest request,
-        CancellationToken cancellationToken)
-    {
-        var secretKey = request.SecretKey?.Trim();
-        if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 12 || secretKey.Length > 128)
-            return InvalidExtensionSecretKey();
-
-        var prefix = secretKey[..12];
-        var prefixCandidates = await dbContext.Users
-            .Where(candidate => candidate.AccountSecretKeyPrefix == prefix)
-            .ToListAsync(cancellationToken);
-        var user = prefixCandidates.FirstOrDefault(candidate =>
-            !string.IsNullOrWhiteSpace(candidate.AccountSecretKeyHash)
-            && AccountSecretKeyHashesMatch(candidate.AccountSecretKeyHash, secretKey));
-        if (user is null)
-        {
-            var candidate = prefixCandidates.FirstOrDefault();
-            if (candidate is not null)
-            {
-                dbContext.ActivityLogs.Add(new ActivityLog
-                {
-                    Id = Guid.NewGuid(), UserId = candidate.Id, Timestamp = DateTimeOffset.UtcNow,
-                    Action = "Extension secret-key login", Resource = "Invalid account secret key",
-                    Status = ActivityLogStatus.Denied
-                });
-                await dbContext.SaveChangesAsync(cancellationToken);
-            }
-            return InvalidExtensionSecretKey();
-        }
-
-        if (IsAdministratorRole(user.Role))
-        {
-            dbContext.ActivityLogs.Add(new ActivityLog
-            {
-                Id = Guid.NewGuid(), UserId = user.Id, Timestamp = DateTimeOffset.UtcNow,
-                Action = "Extension secret-key login", Resource = "Administrator accounts cannot use account secret keys",
-                Status = ActivityLogStatus.Denied
-            });
-            await dbContext.SaveChangesAsync(cancellationToken);
-            return InvalidExtensionSecretKey();
-        }
-
-        if (!user.IsActive || !user.IsEmailVerified)
-            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Account unavailable",
-                detail: "This account is inactive or its email has not been verified.");
-
-        dbContext.ActivityLogs.Add(new ActivityLog
-        {
-            Id = Guid.NewGuid(), UserId = user.Id, Timestamp = DateTimeOffset.UtcNow,
-            Action = "Extension secret-key login", Resource = "Account secret key authentication",
-            Status = ActivityLogStatus.Success
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        var accessToken = jwtTokenService.CreateAccessToken(user);
-        return Ok(new ExtensionSecretKeyLoginResponse(
-            accessToken, "Bearer", user.Username,
-            "Signed in to the Safe Passage extension with your account secret key."));
-    }
-
-    private IActionResult InvalidExtensionSecretKey() => Problem(
-        statusCode: StatusCodes.Status401Unauthorized,
-        title: "Secret-key sign-in failed",
-        detail: "The account secret key is invalid or cannot be used for this account.");
-
-    private static bool AccountSecretKeyHashesMatch(string expectedHash, string secretKey)
-    {
-        try
-        {
-            var actualHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secretKey));
-            return CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expectedHash), actualHash);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-    }
-
     public sealed record AdminLoginEmailRequest(string? Email, bool ForceResend = false);
-    public sealed record ExtensionSecretKeyLoginRequest([Required, StringLength(128, MinimumLength = 12)] string? SecretKey);
-    public sealed record ExtensionSecretKeyLoginResponse(string AccessToken, string TokenType, string Username, string Message);
     public sealed record AdminLoginOtpVerificationRequest(string Email, string Code);
     public sealed record MfaOtpSendRequest(string SessionToken);
     public sealed record MfaOtpVerifyRequest(string SessionToken, string Code);
