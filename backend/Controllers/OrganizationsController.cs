@@ -280,6 +280,16 @@ public sealed class OrganizationsController(
         });
 
         dbContext.Organizations.Add(organization);
+        dbContext.ActivityLogs.Add(new ActivityLog
+        {
+            Id = Guid.NewGuid(),
+            Timestamp = now,
+            UserId = adminId,
+            TargetUserId = initialOwner.Id,
+            Action = "Organization Owner Assigned",
+            Resource = organization.Name,
+            Status = ActivityLogStatus.Success
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var response = new OrganizationSummary(
