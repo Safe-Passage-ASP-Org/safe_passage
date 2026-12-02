@@ -264,12 +264,16 @@ async function resendSiteApproval(apiUrl, origin) {
   return { message: body.message || 'Approval request resent.' };
 }
 
-async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
+async function loginToSafePassage({ apiUrl, username, password, deviceId, method = 'mobileApproval', secretKey }) {
   const base = (apiUrl || DEFAULT_API_URL).replace(/\/+$/, '');
-  const res = await fetch(`${base}/api/auth/login`, {
+  const usingSecretKey = method === 'secretKey';
+  if (!usingSecretKey && method !== 'mobileApproval') throw new Error('Choose a Safe Passage sign-in method.');
+  const res = await fetch(`${base}${usingSecretKey ? '/api/auth/extension/secret-key' : '/api/auth/login'}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password, deviceId: deviceId || undefined }),
+    body: JSON.stringify(usingSecretKey
+      ? { secretKey }
+      : { username, password, deviceId: deviceId || undefined }),
   });
 
   const body = await res.json().catch(() => ({}));
@@ -278,7 +282,7 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
   }
 
   let token = body.accessToken || '';
-  if (body.mfaRequired && body.sessionToken) {
+  if (!usingSecretKey && body.mfaRequired && body.sessionToken) {
     token = await waitForMfaApproval(base, body.sessionToken);
   }
 
@@ -287,10 +291,10 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
   await chrome.storage.local.set({
     apiUrl: base,
     accessToken: token,
-    username,
+    username: body.username || username || 'Safe Passage user',
   });
 
-  return { ok: true, username };
+  return { ok: true, username: body.username || username || 'Safe Passage user' };
 }
 
 async function verifyAccess(apiUrl, accessToken, applicationId) {
