@@ -74,7 +74,7 @@
                                     <div class="sp-notification-list">
                                         @foreach (var item in AdminNotifications.Items)
                                         {
-                                            <a class="sp-notification-item" href="@item.Href" @onclick="CloseNotificationPanel">
+                                            <a class="sp-notification-item" href="@item.Href" @onclick="() => OpenAdminNotificationAsync(item)" @onclick:preventDefault>
                                                 <span class="sp-notification-mark @NotificationMarkClass(item.Category)" aria-hidden="true">@NotificationMark(item.Category)</span>
                                                 <span class="sp-notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d · h:mm tt")</time></span>
                                             </a>
@@ -128,7 +128,7 @@
                                     <div class="sp-notification-list">
                                         @foreach (var item in UserNotifications.Items.Take(6))
                                         {
-                                            <a class="sp-notification-item @UnreadClass(item)" href="@(item.Href ?? "/notifications")" @onclick="() => OpenUserNotificationAsync(item)">
+                                            <a class="sp-notification-item @UnreadClass(item)" href="@(item.Href ?? "/notifications")" @onclick="() => OpenUserNotificationAsync(item)" @onclick:preventDefault>
                                                 <span class="sp-notification-mark default" aria-hidden="true">•</span>
                                                 <span class="sp-notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d · h:mm tt")</time></span>
                                             </a>
@@ -231,11 +231,21 @@
         Api.ProfileChanged += HandleProfileChanged;
         if (!string.IsNullOrWhiteSpace(Api.AccessToken))
         {
-            try { await Api.GetProfileAsync(); }
+            try
+            {
+                if (!await Api.IsCurrentSessionValidAsync())
+                {
+                    await SignOutForRevokedSessionAsync();
+                    return;
+                }
+                await Api.GetProfileAsync();
+            }
             catch { /* Keep the initials avatar if the profile endpoint is temporarily unavailable. */ }
         }
         await RefreshAlertCountAsync();
         await RefreshNotificationsAsync();
+        if (!string.IsNullOrWhiteSpace(Api.AccessToken))
+            _ = ValidateSessionPeriodicallyAsync(_notificationRefreshCancellation.Token);
         if (Api.IsAdministrator || (Api.CurrentRole != "Auditor" && !string.IsNullOrWhiteSpace(Api.AccessToken)))
             _ = RefreshNotificationsPeriodicallyAsync(_notificationRefreshCancellation.Token);
     }
@@ -307,6 +317,42 @@
         Api.SignOut();
         Navigation.NavigateTo("/login", forceLoad: true);
     }
+
+    private async Task SignOutForRevokedSessionAsync()
+    {
+        try { await JS.InvokeVoidAsync("safePassageAppearance.reset"); }
+        catch { /* The circuit may already be closing. */ }
+        Api.SignOut();
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    private async Task ValidateSessionPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (string.IsNullOrWhiteSpace(Api.AccessToken))
+                    return;
+
+                try
+                {
+                    if (!await Api.IsCurrentSessionValidAsync(cancellationToken))
+                    {
+                        await InvokeAsync(SignOutForRevokedSessionAsync);
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch { /* Keep the session during a temporary API outage and retry next interval. */ }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
     private string UnreadClass(SafePassage.Web.Services.UserNotification item) =>
         item.ReadAt is null ? "unread" : "";
     private async Task OpenUserNotificationAsync(SafePassage.Web.Services.UserNotification item)
@@ -314,7 +360,20 @@
         if (item.ReadAt is null)
             await UserNotifications.MarkReadAsync(item.Id, _notificationRefreshCancellation.Token);
         CloseNotificationPanel();
+        Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
     }
+    private void OpenAdminNotificationAsync(SafePassage.Web.Services.AdminNotification item)
+    {
+        CloseNotificationPanel();
+        Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
+    }
+    private static string GetInternalNotificationPath(string? href) =>
+        !string.IsNullOrWhiteSpace(href)
+        && href.StartsWith('/')
+        && !href.StartsWith("//", StringComparison.Ordinal)
+        && !href.Contains('\\')
+            ? href
+            : "/notifications";
     private Task MarkAllUserNotificationsReadAsync() =>
         UserNotifications.MarkAllReadAsync(_notificationRefreshCancellation.Token);
     private static string NotificationMark(string category) => category switch

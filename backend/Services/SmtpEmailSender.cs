@@ -133,7 +133,8 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
         string username,
         string activationUrl,
         bool requiresPasswordSetup,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? logoUrl)
     {
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.Host)
@@ -149,20 +150,19 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
 
         try
         {
+            var textBody = FormatActivationBody(username, activationUrl, requiresPasswordSetup);
+            var htmlBody = FormatActivationHtmlBody(username, activationUrl, requiresPasswordSetup, logoUrl);
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName)
                     ? new MailAddress(settings.FromAddress)
                     : new MailAddress(settings.FromAddress, settings.FromName),
                 Subject = "Finish setting up your Safe Passage account",
-                Body = $"Hello {username},\n\n"
-                    + (requiresPasswordSetup
-                        ? "Open the following one-time link to activate your Safe Passage account and choose your password:\n\n"
-                        : "Open the following one-time link to verify your email address and activate your Safe Passage account:\n\n")
-                    + $"{activationUrl}\n\n"
-                    + "This link expires soon. If you did not expect this invitation, you can ignore this message.",
+                Body = textBody,
                 IsBodyHtml = false
             };
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, null, "text/html"));
             message.To.Add(new MailAddress(email));
 
             using var client = new SmtpClient(settings.Host, settings.Port)
@@ -191,6 +191,60 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
         {
             throw new EmailDeliveryException("The SMTP configuration contains an invalid address or host.", exception);
         }
+    }
+
+    internal static string FormatActivationBody(string username, string activationUrl, bool requiresPasswordSetup) =>
+        $"Hello {username},\n\n"
+        + (requiresPasswordSetup
+            ? "Open the following one-time link to activate your Safe Passage account and choose your password:\n\n"
+            : "Open the following one-time link to verify your email address and activate your Safe Passage account:\n\n")
+        + $"{activationUrl}\n\n"
+        + "This link expires soon. If you did not expect this invitation, you can ignore this message.";
+
+    public static string FormatActivationHtmlBody(
+        string username,
+        string activationUrl,
+        bool requiresPasswordSetup,
+        string? logoUrl = null)
+    {
+        var resolvedLogoUrl = string.IsNullOrWhiteSpace(logoUrl)
+            ? "https://safe-passage-web.onrender.com/favicon.png"
+            : logoUrl.Trim();
+        var encodedName = WebUtility.HtmlEncode(username);
+        var encodedUrl = WebUtility.HtmlEncode(activationUrl);
+        var encodedLogo = WebUtility.HtmlEncode(resolvedLogoUrl);
+        var heading = requiresPasswordSetup ? "Activate your Safe Passage account" : "Verify your email address";
+        var intro = requiresPasswordSetup
+            ? "Use the secure link below to activate your account and choose your password."
+            : "Use the secure link below to verify your email address and activate your account.";
+
+        return $$"""
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>{{heading}}</title></head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:32px 16px;"><tr><td align="center">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;">
+      <tr><td align="center" style="padding-bottom:20px;"><table role="presentation" cellspacing="0" cellpadding="0"><tr>
+        <td style="width:42px;height:42px;border-radius:10px;background-color:#e0f2fe;text-align:center;vertical-align:middle;"><img src="{{encodedLogo}}" alt="Safe Passage" width="42" height="42" style="display:block;width:42px;height:42px;border:0;border-radius:10px;" /></td>
+        <td style="padding-left:11px;font-size:21px;font-weight:700;color:#0f172a;">Safe Passage</td>
+      </tr></table></td></tr>
+      <tr><td style="background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;">
+        <p style="margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#0284c7;">ACCOUNT VERIFICATION</p>
+        <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;color:#0f172a;">{{heading}}</h1>
+        <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">Hello {{encodedName}},</p>
+        <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#64748b;">{{intro}}</p>
+        <p style="margin:0 0 24px;text-align:center;"><a href="{{encodedUrl}}" style="display:inline-block;padding:13px 22px;border-radius:7px;background-color:#087f75;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;">{{heading}}</a></p>
+        <p style="margin:0 0 10px;font-size:12px;line-height:1.6;color:#64748b;">If the button does not work, copy and paste this link into your browser:</p>
+        <p style="margin:0 0 20px;font-size:12px;line-height:1.6;overflow-wrap:anywhere;"><a href="{{encodedUrl}}" style="color:#087f75;">{{encodedUrl}}</a></p>
+        <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">This one-time link expires soon. If you did not expect this invitation, you can ignore this email.</p>
+      </td></tr>
+      <tr><td align="center" style="padding-top:18px;font-size:12px;color:#94a3b8;">Safe Passage Identity &amp; Access Security</td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>
+""";
     }
 
     public async Task SendAdminEmailChangeVerificationAsync(

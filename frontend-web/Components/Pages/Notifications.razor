@@ -3,6 +3,7 @@
 @inject AdminApiClient Api
 @inject AdminNotificationService AdminNotifications
 @inject UserNotificationService UserNotifications
+@inject NavigationManager Navigation
 @implements IDisposable
 
 <PageTitle>Notifications – Safe Passage</PageTitle>
@@ -133,7 +134,7 @@ else
         <section class="notifications-list" aria-label="Your notifications">
             @foreach (var item in UserNotifications.Items)
             {
-                <a class="sp-card notification-item @(item.ReadAt is null ? "unread" : "")" href="@(item.Href ?? "/notifications")" @onclick="() => OpenNotificationAsync(item)">
+                <a class="sp-card notification-item @(item.ReadAt is null ? "unread" : "")" href="@(item.Href ?? "/notifications")" @onclick="() => OpenNotificationAsync(item)" @onclick:preventDefault>
                     <span class="notification-symbol" aria-hidden="true">•</span>
                     <span class="notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</time></span>
                     @if (item.ReadAt is null) { <span class="notification-open">Unread</span> }
@@ -271,7 +272,16 @@ else
     {
         if (item.ReadAt is null)
             await UserNotifications.MarkReadAsync(item.Id);
+        Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
     }
+
+    private static string GetInternalNotificationPath(string? href) =>
+        !string.IsNullOrWhiteSpace(href)
+        && href.StartsWith('/')
+        && !href.StartsWith("//", StringComparison.Ordinal)
+        && !href.Contains('\\')
+            ? href
+            : "/notifications";
 
     private Task MarkAllReadAsync() => UserNotifications.MarkAllReadAsync();
     private void HandleChanged() => _ = InvokeAsync(StateHasChanged);
