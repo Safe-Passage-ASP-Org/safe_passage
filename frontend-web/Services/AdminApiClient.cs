@@ -293,6 +293,18 @@ public sealed class AdminApiClient(HttpClient http)
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public async Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/auth/password/reset-request", new { email }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task ResetPasswordAsync(string token, string password, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/auth/password/reset", new { token, password }, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task RegisterAccountAsync(AccountRegistrationForm registration, CancellationToken cancellationToken = default)
     {
         using var response = await http.PostAsJsonAsync("api/auth/register", new

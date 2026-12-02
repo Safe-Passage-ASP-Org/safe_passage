@@ -119,6 +119,7 @@
                     </button>
                 </div>
                 <ValidationMessage For="() => Credentials.Password" />
+                <p class="signup-switch" style="text-align:right;margin:8px 0 0;"><a href="/forgot-password">Forgot password?</a></p>
                 <InteractiveSubmitButton Busy="@Busy" BusyText="Connecting to server, please wait…">Sign in <span aria-hidden="true">→</span></InteractiveSubmitButton>
             </EditForm>
             @if (FacebookEnabled || GitHubEnabled || GitLabEnabled)

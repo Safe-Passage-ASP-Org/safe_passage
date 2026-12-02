@@ -10,6 +10,27 @@ public sealed class HttpApiActivationEmailSender(
     IOptions<SmtpOptions> smtpOptions)
     : IActivationEmailSender, ISubscriptionExpirationEmailSender, IAdminOtpExpirationEmailSender
 {
+    public async Task SendPasswordResetEmailAsync(
+        string email, string username, string resetUrl, int lifetimeMinutes,
+        CancellationToken cancellationToken)
+    {
+        const string subject = "Reset your Safe Passage password";
+        var body = $"Hello {username},\n\nUse this one-time link to reset your Safe Passage password:\n\n{resetUrl}\n\nThis link expires in {lifetimeMinutes} minutes. If you did not request a password reset, ignore this email.";
+        var brevoApiKey = configuration["Brevo:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(brevoApiKey))
+        {
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken);
+            return;
+        }
+        var resendApiKey = configuration["Resend:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(resendApiKey))
+        {
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken);
+            return;
+        }
+        await new SmtpEmailSender(smtpOptions).SendPasswordResetEmailAsync(email, username, resetUrl, lifetimeMinutes, cancellationToken);
+    }
+
     public async Task SendActivationEmailAsync(
         string email,
         string username,
