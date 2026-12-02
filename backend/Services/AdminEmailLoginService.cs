@@ -57,13 +57,30 @@ public sealed class AdminEmailLoginService(
 
         var normalizedEmail = NormalizeEmail(email);
         var now = DateTimeOffset.UtcNow;
-        if (!forceResend)
+        var unusedOtps = await dbContext.AdminLoginTokens
+            .Where(token => token.UserId == user.Id && token.UsedAt == null)
+            .ToListAsync(cancellationToken);
+        var activeOtp = unusedOtps
+            .Where(token => token.ExpiresAt > now)
+            .OrderByDescending(token => token.CreatedAt)
+            .FirstOrDefault();
+        if (activeOtp is not null)
         {
-            var activeExpirations = await dbContext.AdminLoginTokens
-                .Where(token => token.UserId == user.Id && token.UsedAt == null)
-                .Select(token => token.ExpiresAt)
-                .ToListAsync(cancellationToken);
-            if (activeExpirations.Any(expiresAt => expiresAt > now)) return;
+            if (!forceResend) return;
+
+            var existingCode = TryUnprotectOtp(activeOtp.ProtectedOtpCode);
+            if (existingCode is not null)
+            {
+                var remainingLifetimeMinutes = Math.Max(
+                    1,
+                    (int)Math.Ceiling((activeOtp.ExpiresAt - now).TotalMinutes));
+                await SendOtpEmailAsync(
+                    user,
+                    existingCode,
+                    remainingLifetimeMinutes,
+                    cancellationToken);
+                return;
+            }
         }
 
         await dbContext.AdminLoginTokens
@@ -78,6 +95,7 @@ public sealed class AdminEmailLoginService(
             Id = Guid.NewGuid(),
             UserId = user.Id,
             TokenHash = HashOtp(normalizedEmail, code),
+            ProtectedOtpCode = ProtectOtp(code),
             CreatedAt = now,
             ExpiresAt = now.Add(OtpLifetime)
         };
@@ -86,13 +104,7 @@ public sealed class AdminEmailLoginService(
 
         try
         {
-            await emailSender.SendSignInOtpAsync(
-                user.Email,
-                user.FullName ?? user.Username,
-                code,
-                (int)OtpLifetime.TotalMinutes,
-                isAdminLogin: true,
-                cancellationToken);
+            await SendOtpEmailAsync(user, code, (int)OtpLifetime.TotalMinutes, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -102,6 +114,74 @@ public sealed class AdminEmailLoginService(
             throw;
         }
     }
+
+    private async Task SendOtpEmailAsync(
+        User user,
+        string code,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken)
+    {
+        await emailSender.SendSignInOtpAsync(
+            user.Email,
+            user.FullName ?? user.Username,
+            code,
+            lifetimeMinutes,
+            isAdminLogin: true,
+            cancellationToken);
+    }
+
+    private string ProtectOtp(string code)
+    {
+        var plaintext = Encoding.UTF8.GetBytes(code);
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var ciphertext = new byte[plaintext.Length];
+        var tag = new byte[16];
+        using var aes = new AesGcm(GetOtpProtectionKey(), tag.Length);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag);
+
+        var protectedBytes = new byte[nonce.Length + tag.Length + ciphertext.Length];
+        nonce.CopyTo(protectedBytes, 0);
+        tag.CopyTo(protectedBytes, nonce.Length);
+        ciphertext.CopyTo(protectedBytes, nonce.Length + tag.Length);
+        return Convert.ToBase64String(protectedBytes);
+    }
+
+    private string? TryUnprotectOtp(string? protectedCode)
+    {
+        if (string.IsNullOrWhiteSpace(protectedCode))
+            return null;
+
+        try
+        {
+            var protectedBytes = Convert.FromBase64String(protectedCode);
+            if (protectedBytes.Length != 34)
+                return null;
+
+            var nonce = protectedBytes.AsSpan(0, 12);
+            var tag = protectedBytes.AsSpan(12, 16);
+            var ciphertext = protectedBytes.AsSpan(28, 6);
+            var plaintext = new byte[6];
+            using var aes = new AesGcm(GetOtpProtectionKey(), tag.Length);
+            aes.Decrypt(nonce, ciphertext, tag, plaintext);
+
+            var code = Encoding.UTF8.GetString(plaintext);
+            return code.Length == 6 && code.All(character => character is >= '0' and <= '9')
+                ? code
+                : null;
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    private byte[] GetOtpProtectionKey() => HMACSHA256.HashData(
+        Encoding.UTF8.GetBytes(jwtSettings.SigningKey),
+        Encoding.UTF8.GetBytes("SafePassage.AdminLoginOtpProtection.v1"));
 
     public async Task<AuthFlowResult<LoginResponse>> CompleteOtpAsync(
         string email,

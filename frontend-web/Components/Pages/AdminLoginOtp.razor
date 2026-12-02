@@ -154,7 +154,7 @@
             if (HasActiveOtp)
             {
                 OtpRequested = true;
-                Notice = "Enter your existing 6-digit verification code (valid for 7 days), or request a new code below.";
+                Notice = "Enter the 6-digit verification code from your email, or resend the same code below.";
                 return;
             }
 
@@ -204,9 +204,8 @@
         try
         {
             await Api.RequestAdminEmailOtpAsync(EmailAddress.Trim(), forceResend: true);
-            Code = "";
             HasActiveOtp = true;
-            Notice = "If this address belongs to an active administrator, a new verification code valid for 7 days has been sent.";
+            Notice = "If this address belongs to an active administrator, the current verification code has been sent again.";
             StartCountdown();
         }
         catch (Exception exception) { Error = exception.Message; }
