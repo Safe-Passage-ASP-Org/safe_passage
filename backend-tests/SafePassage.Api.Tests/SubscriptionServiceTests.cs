@@ -82,7 +82,7 @@ public sealed class SubscriptionServiceTests
     }
 
     [Fact]
-    public async Task CancelSubscriptionAsync_RetainsEntitlementUntilPeriodEnd()
+    public async Task CancelSubscriptionAsync_ReturnsToFreeAndCanSubscribeAgain()
     {
         await using var db = CreateDbContext();
         var user = SeedUser(db);
@@ -106,36 +106,34 @@ public sealed class SubscriptionServiceTests
         var cancelled = await service.CancelSubscriptionAsync(user.Id, "Testing");
         Assert.Equal(SubscriptionFailure.None, cancelled.Failure);
         Assert.Equal("Cancelled", cancelled.Data!.Status);
-        Assert.True(cancelled.Data.HasActiveEntitlement);
-        Assert.True(cancelled.Data.CancelAtPeriodEnd);
+        Assert.False(cancelled.Data.HasActiveEntitlement);
+        Assert.False(cancelled.Data.CancelAtPeriodEnd);
         Assert.Equal("pro-monthly", cancelled.Data.PlanCode);
         Assert.Equal(periodEnd, cancelled.Data.CurrentPeriodEnd);
 
         var current = await service.GetUserSubscriptionAsync(user.Id);
-        Assert.Equal("Cancelled", current.Status);
-        Assert.True(current.HasActiveEntitlement);
-        Assert.Equal("pro-monthly", current.PlanCode);
+        Assert.Equal("Free", current.Status);
+        Assert.False(current.HasActiveEntitlement);
+        Assert.Null(current.PlanCode);
 
         var entitlements = await service.GetUserEntitlementsAsync(user.Id);
-        Assert.True(entitlements.IsPro);
-        Assert.Equal("pro-monthly", entitlements.PlanCode);
-        Assert.Null(entitlements.MaxTrustedDevices);
-        Assert.Null(entitlements.MaxSavedSites);
-        Assert.Equal(90, entitlements.ActivityHistoryDays);
-        Assert.True(entitlements.CanGenerateTotpCodes);
+        Assert.False(entitlements.IsPro);
+        Assert.Equal("free", entitlements.PlanCode);
 
-        var storedSubscription = await db.UserSubscriptions.SingleAsync();
-        storedSubscription.CurrentPeriodEnd = DateTimeOffset.UtcNow.AddSeconds(-1);
-        await db.SaveChangesAsync();
+        var checkout = await service.CreateCheckoutAsync(user.Id, "pro-monthly");
+        Assert.Equal(SubscriptionFailure.None, checkout.Failure);
+        payMongo.NextDetails = new PayMongoCheckoutSessionDetails(
+            checkout.Data!.PayPalSubscriptionId,
+            "active",
+            true,
+            "pro-monthly",
+            user.Id.ToString(),
+            DateTimeOffset.UtcNow);
 
-        var expired = await service.GetUserSubscriptionAsync(user.Id);
-        Assert.Equal("Free", expired.Status);
-        Assert.False(expired.HasActiveEntitlement);
-        Assert.Null(expired.PlanCode);
-
-        var expiredEntitlements = await service.GetUserEntitlementsAsync(user.Id);
-        Assert.False(expiredEntitlements.IsPro);
-        Assert.Equal("free", expiredEntitlements.PlanCode);
+        var reactivated = await service.ConfirmSubscriptionAsync(user.Id, checkout.Data.PayPalSubscriptionId);
+        Assert.Equal(SubscriptionFailure.None, reactivated.Failure);
+        Assert.True(reactivated.Data!.HasActiveEntitlement);
+        Assert.Equal("Active", reactivated.Data.Status);
     }
 
     [Fact]

@@ -524,11 +524,10 @@ else
         SuccessMessage = null;
         try
         {
-            Current = await Api.CancelSubscriptionAsync("Cancelled by user in Web Portal");
+            await Api.CancelSubscriptionAsync("Cancelled by user in Web Portal");
+            Current = await Api.GetMySubscriptionAsync();
             History = await Api.GetSubscriptionHistoryAsync();
-            SuccessMessage = Current.CancelAtPeriodEnd && Current.CurrentPeriodEnd.HasValue
-                ? $"Your subscription has been cancelled. You can keep using {Current.PlanName} until {Current.CurrentPeriodEnd.Value.ToLocalTime():MMM dd, yyyy}."
-                : "Your subscription has been cancelled.";
+            SuccessMessage = "Your subscription has been cancelled and your account is now on the Free plan. Subscribe again any time to restore paid access after checkout is confirmed.";
         }
         catch (Exception ex)
         {

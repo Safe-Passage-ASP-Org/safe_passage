@@ -847,9 +847,6 @@ public sealed class SubscriptionService(
         if (subscription.Status == SubscriptionStatus.Active)
             return !subscription.CurrentPeriodEnd.HasValue || subscription.CurrentPeriodEnd.Value > now;
 
-        if (subscription.Status == SubscriptionStatus.Cancelled)
-            return subscription.CurrentPeriodEnd.HasValue && subscription.CurrentPeriodEnd.Value > now;
-
         return false;
     }
 
