@@ -8,9 +8,12 @@
   let gateHost;
   let gateStatus;
   let gateButton;
+  let gateCancelButton;
   let manualCode;
   let manualCodeButton;
   let busy = false;
+  let cancelRequested = false;
+  let approvalCanceled = false;
   let loadingCredentials = false;
   let loadingTotp = false;
   let lastCredentialAttempt = 0;
@@ -85,7 +88,7 @@
 
   function removeGate() {
     gateHost?.remove();
-    gateHost = gateStatus = gateButton = undefined;
+    gateHost = gateStatus = gateButton = gateCancelButton = undefined;
     setPageBlocked(false);
   }
 
@@ -118,6 +121,10 @@
     gateButton.style.cssText = 'width:100%;border:0;border-radius:8px;padding:12px;background:#3457d5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
     gateButton.textContent = site.lockedByPlan ? 'Pro plan required' : site.isVerified === false ? 'Waiting for site verification' : (signedIn ? 'Request mobile approval' : 'Sign in to Safe Passage first');
     gateButton.disabled = site.lockedByPlan === true || site.isVerified === false || !signedIn;
+    gateCancelButton = document.createElement('button');
+    gateCancelButton.type = 'button';
+    gateCancelButton.textContent = 'Cancel approval wait';
+    gateCancelButton.style.cssText = 'display:none;width:100%;margin-top:8px;border:1px solid #ccd4e2;border-radius:8px;padding:10px;background:#fff;color:#344054;font-size:13px;font-weight:700;cursor:pointer;';
     manualCode = document.createElement('input');
     manualCode.type = 'text';
     manualCode.inputMode = 'numeric';
@@ -131,10 +138,11 @@
     const hint = document.createElement('p');
     hint.textContent = 'The Safe Passage side panel stays available while you switch tabs. This page unlocks only after successful sign-in is detected.';
     hint.style.cssText = 'margin:13px 0 0;color:#667085;font-size:12px;';
-    card.append(brand, title, detail, gateStatus, gateButton, manualCode, manualCodeButton, hint);
+    card.append(brand, title, detail, gateStatus, gateButton, gateCancelButton, manualCode, manualCodeButton, hint);
     shadow.append(card);
     document.body.append(gateHost);
     gateButton.addEventListener('click', requestApproval);
+    gateCancelButton.addEventListener('click', cancelApprovalWait);
     manualCodeButton.addEventListener('click', () => {
       const input = pageState().authInput;
       if (!input || !manualCode.value.trim()) {
@@ -147,6 +155,25 @@
       reportStatus('Submitting the site verification code…');
     });
     setPageBlocked(true);
+  }
+
+  async function cancelApprovalWait() {
+    if (!busy || cancelRequested) return;
+    cancelRequested = true;
+    gateCancelButton.disabled = true;
+    reportStatus('Canceling the approval wait. The page will remain locked.');
+    try {
+      const result = await sendMessage({ type: 'CANCEL_SITE_APPROVAL', origin });
+      if (!result.canceled) {
+        cancelRequested = false;
+        gateCancelButton.disabled = false;
+        reportStatus('Approval is still starting. You can cancel again in a moment.');
+      }
+    } catch (error) {
+      cancelRequested = false;
+      gateCancelButton.disabled = false;
+      reportStatus(error.message || 'Could not cancel the approval wait.');
+    }
   }
 
   function setValue(input, value) {
@@ -199,12 +226,17 @@
       return;
     }
     busy = true;
+    cancelRequested = false;
+    approvalCanceled = false;
     gateButton.disabled = true;
+    gateCancelButton.style.display = 'block';
+    gateCancelButton.disabled = false;
     gateButton.textContent = 'Waiting for mobile approval…';
     reportStatus('Approve this sign-in on your trusted Safe Passage device.');
     try {
       const result = await sendMessage({ type: 'AUTHENTICATE_AND_GET_CREDENTIALS', origin, pageUrl: location.href });
       mobileApproved = true;
+      gateCancelButton.style.display = 'none';
       fillCredentials(result);
       reportStatus(result.requiresProForTotp
         ? 'Password filled. Authenticator code generation requires Pro.'
@@ -219,8 +251,11 @@
       gateButton.textContent = 'Checking site sign-in…';
     } catch (error) {
       reportStatus(error.message || 'Could not request approval.');
+      approvalCanceled = /approval canceled/i.test(error.message || '');
       gateButton.textContent = 'Try approval again';
       gateButton.disabled = false;
+      gateCancelButton.style.display = 'none';
+      cancelRequested = false;
     } finally {
       busy = false;
     }
@@ -273,6 +308,7 @@
       if (!signedIn) reportStatus('Sign in to Safe Passage in the side panel to begin.');
       else if (site.lockedByPlan) reportStatus('This saved website exceeds the Free plan limit. Upgrade to Pro or remove another saved website.');
       else if (site.isVerified === false) reportStatus('This site has not been verified by an administrator.');
+      else if (approvalCanceled) reportStatus('Approval wait canceled. This page remains locked; retry approval or leave using browser navigation.');
       else if (!mobileApproved) reportStatus('Request approval and approve this sign-in on your trusted device.');
       else {
         reportStatus('Complete the site sign-in. The page stays locked until success is detected.');
@@ -310,11 +346,6 @@
     checkSite();
   }
 
-  if (pageState().isSignedOut) {
-    site = { name: location.hostname, isVerified: true };
-    ensureGate();
-    reportStatus('Checking whether this site is registered with Safe Passage…');
-  }
   checkSite();
   new MutationObserver((records) => {
     for (const record of records) {
@@ -338,7 +369,7 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === 'APPROVAL_PENDING') reportStatus('Approval request sent. Open Safe Passage on your trusted device.');
+    if (message.type === 'APPROVAL_PENDING' && !cancelRequested) reportStatus('Approval request sent. Open Safe Passage on your trusted device.');
     if (message.type === 'SITE_ACCESS_RETRY' || message.type === 'START_SITE_GATE') checkSite();
     if (message.type === 'AUTOFILL_NOW') {
       mobileApproved = true;
