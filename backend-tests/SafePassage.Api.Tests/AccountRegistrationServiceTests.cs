@@ -178,5 +178,11 @@ public sealed class AccountRegistrationServiceTests
             string? password,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ResetPasswordAsync(string token, string password, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

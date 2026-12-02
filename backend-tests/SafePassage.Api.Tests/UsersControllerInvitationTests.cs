@@ -94,5 +94,11 @@ public sealed class UsersControllerInvitationTests
             string? password,
             CancellationToken cancellationToken) =>
             Task.FromResult(AccountActivationResult.InvalidOrExpired);
+
+        public Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<bool> ResetPasswordAsync(string token, string password, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 }
