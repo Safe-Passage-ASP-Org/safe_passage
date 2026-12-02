@@ -199,6 +199,15 @@ public sealed class ApplicationDbContext(
             return true;
         }
 
+        if (action.Contains("organization owner assigned"))
+        {
+            category = "Organization";
+            title = "Organization ownership assigned";
+            message = $"You were assigned as the initial owner of {activity.Resource}.";
+            href = "/organizations";
+            return true;
+        }
+
         if (action.Contains("application access verification") && activity.Status == ActivityLogStatus.Denied)
         {
             title = "Application access blocked";
