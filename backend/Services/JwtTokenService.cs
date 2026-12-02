@@ -8,7 +8,12 @@ namespace SafePassage.Api.Services;
 
 public sealed class JwtTokenService(JwtSettings settings) : IJwtTokenService
 {
-    public string CreateAccessToken(User user, string? deviceId = null, string? authContext = null, DateTimeOffset? authContextExpiresAt = null)
+    public string CreateAccessToken(
+        User user,
+        string? deviceId = null,
+        string? authContext = null,
+        DateTimeOffset? authContextExpiresAt = null,
+        string? browserOrigin = null)
     {
         var now = DateTime.UtcNow;
         var credentials = new SigningCredentials(
@@ -17,7 +22,7 @@ public sealed class JwtTokenService(JwtSettings settings) : IJwtTokenService
         var token = new JwtSecurityToken(
             issuer: settings.Issuer,
             audience: settings.Audience,
-            claims: BuildClaims(user, deviceId, authContext, authContextExpiresAt),
+            claims: BuildClaims(user, deviceId, authContext, authContextExpiresAt, browserOrigin),
             notBefore: now,
             expires: now.AddMinutes(settings.AccessTokenMinutes),
             signingCredentials: credentials);
@@ -25,7 +30,12 @@ public sealed class JwtTokenService(JwtSettings settings) : IJwtTokenService
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static IEnumerable<Claim> BuildClaims(User user, string? deviceId, string? authContext, DateTimeOffset? authContextExpiresAt)
+    private static IEnumerable<Claim> BuildClaims(
+        User user,
+        string? deviceId,
+        string? authContext,
+        DateTimeOffset? authContextExpiresAt,
+        string? browserOrigin)
     {
         var claims = new List<Claim>
         {
@@ -43,6 +53,8 @@ public sealed class JwtTokenService(JwtSettings settings) : IJwtTokenService
             claims.Add(new Claim("auth_context", authContext));
         if (authContextExpiresAt.HasValue)
             claims.Add(new Claim("auth_context_expires_at", authContextExpiresAt.Value.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (!string.IsNullOrWhiteSpace(browserOrigin))
+            claims.Add(new Claim(BrowserAccessTokenScope.OriginClaimType, browserOrigin));
 
         return claims;
     }

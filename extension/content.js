@@ -8,6 +8,10 @@
   let gateHost;
   let gateStatus;
   let gateButton;
+  let gateSecretKeyButton;
+  let gateSecretKeyPanel;
+  let gateSecretKeyInput;
+  let gateSecretKeySubmit;
   let gateCancelButton;
   let manualCode;
   let manualCodeButton;
@@ -88,8 +92,17 @@
 
   function removeGate() {
     gateHost?.remove();
-    gateHost = gateStatus = gateButton = gateCancelButton = undefined;
+    gateHost = gateStatus = gateButton = gateSecretKeyButton = gateSecretKeyPanel = gateSecretKeyInput = gateSecretKeySubmit = gateCancelButton = undefined;
     setPageBlocked(false);
+  }
+
+  function updateGateActions() {
+    if (!gateButton || !gateSecretKeyButton) return;
+    const enabled = Boolean(site && signedIn && !site.lockedByPlan && site.isVerified !== false && !busy);
+    gateButton.textContent = signedIn ? 'Send Mobile Approval Request' : 'Sign in to Safe Passage first';
+    gateButton.disabled = !enabled;
+    gateSecretKeyButton.disabled = !enabled;
+    gateSecretKeySubmit.disabled = !enabled;
   }
 
   function ensureGate() {
@@ -116,11 +129,32 @@
     gateStatus = document.createElement('p');
     gateStatus.setAttribute('role', 'status');
     gateStatus.style.cssText = 'min-height:24px;margin:15px 0;color:#344054;font-size:13px;';
+    const methodLabel = document.createElement('p');
+    methodLabel.textContent = 'Choose a sign-in method';
+    methodLabel.style.cssText = 'margin:14px 0 7px;font-size:13px;font-weight:700;color:#344054;';
     gateButton = document.createElement('button');
     gateButton.type = 'button';
     gateButton.style.cssText = 'width:100%;border:0;border-radius:8px;padding:12px;background:#3457d5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
-    gateButton.textContent = site.lockedByPlan ? 'Pro plan required' : site.isVerified === false ? 'Waiting for site verification' : (signedIn ? 'Request mobile approval' : 'Sign in to Safe Passage first');
-    gateButton.disabled = site.lockedByPlan === true || site.isVerified === false || !signedIn;
+    gateSecretKeyButton = document.createElement('button');
+    gateSecretKeyButton.type = 'button';
+    gateSecretKeyButton.textContent = 'Enter Secret Key';
+    gateSecretKeyButton.style.cssText = 'width:100%;margin-top:8px;border:1px solid #ccd4e2;border-radius:8px;padding:11px;background:#fff;color:#344054;font-size:14px;font-weight:700;cursor:pointer;';
+    gateSecretKeyPanel = document.createElement('div');
+    gateSecretKeyPanel.style.cssText = 'display:none;margin-top:8px;text-align:left;';
+    gateSecretKeyInput = document.createElement('input');
+    gateSecretKeyInput.type = 'password';
+    gateSecretKeyInput.autocomplete = 'off';
+    gateSecretKeyInput.placeholder = 'Safe Passage account secret key';
+    gateSecretKeyInput.setAttribute('aria-label', 'Safe Passage account secret key');
+    gateSecretKeyInput.style.cssText = 'box-sizing:border-box;width:100%;padding:11px;border:1px solid #ccd4e2;border-radius:8px;font:14px system-ui,sans-serif;';
+    const secretKeyHint = document.createElement('p');
+    secretKeyHint.textContent = 'Use the account secret key generated in your Safe Passage profile settings.';
+    secretKeyHint.style.cssText = 'margin:6px 0;color:#667085;font-size:12px;';
+    gateSecretKeySubmit = document.createElement('button');
+    gateSecretKeySubmit.type = 'button';
+    gateSecretKeySubmit.textContent = 'Continue with Secret Key';
+    gateSecretKeySubmit.style.cssText = 'width:100%;margin-top:7px;border:0;border-radius:8px;padding:11px;background:#3457d5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
+    gateSecretKeyPanel.append(gateSecretKeyInput, secretKeyHint, gateSecretKeySubmit);
     gateCancelButton = document.createElement('button');
     gateCancelButton.type = 'button';
     gateCancelButton.textContent = 'Cancel approval wait';
@@ -138,10 +172,18 @@
     const hint = document.createElement('p');
     hint.textContent = 'The Safe Passage side panel stays available while you switch tabs. This page unlocks only after successful sign-in is detected.';
     hint.style.cssText = 'margin:13px 0 0;color:#667085;font-size:12px;';
-    card.append(brand, title, detail, gateStatus, gateButton, gateCancelButton, manualCode, manualCodeButton, hint);
+    card.append(brand, title, detail, methodLabel, gateStatus, gateButton, gateSecretKeyButton, gateSecretKeyPanel, gateCancelButton, manualCode, manualCodeButton, hint);
     shadow.append(card);
     document.body.append(gateHost);
-    gateButton.addEventListener('click', requestApproval);
+    gateButton.addEventListener('click', () => requestApproval('mobileApproval'));
+    gateSecretKeyButton.addEventListener('click', () => {
+      gateSecretKeyPanel.style.display = 'block';
+      gateSecretKeyInput.focus();
+    });
+    gateSecretKeySubmit.addEventListener('click', () => requestApproval('secretKey'));
+    gateSecretKeyInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') requestApproval('secretKey');
+    });
     gateCancelButton.addEventListener('click', cancelApprovalWait);
     manualCodeButton.addEventListener('click', () => {
       const input = pageState().authInput;
@@ -154,6 +196,7 @@
       submitCurrentAuthStep();
       reportStatus('Submitting the site verification code…');
     });
+    updateGateActions();
     setPageBlocked(true);
   }
 
@@ -215,7 +258,7 @@
     return false;
   }
 
-  async function requestApproval() {
+  async function requestApproval(method = 'mobileApproval') {
     if (busy || !site) return;
     if (site.lockedByPlan) {
       reportStatus('This saved website exceeds the Free plan limit. Upgrade to Pro or remove another saved website.');
@@ -225,18 +268,36 @@
       reportStatus('Sign in to Safe Passage in the side panel first.');
       return;
     }
+    const secretKey = method === 'secretKey' ? gateSecretKeyInput.value.trim() : '';
+    if (method === 'secretKey' && !secretKey) {
+      reportStatus('Enter your Safe Passage account secret key.');
+      gateSecretKeyInput.focus();
+      return;
+    }
     busy = true;
     cancelRequested = false;
     approvalCanceled = false;
-    gateButton.disabled = true;
-    gateCancelButton.style.display = 'block';
+    updateGateActions();
+    gateCancelButton.style.display = method === 'mobileApproval' ? 'block' : 'none';
     gateCancelButton.disabled = false;
-    gateButton.textContent = 'Waiting for mobile approval…';
-    reportStatus('Approve this sign-in on your trusted Safe Passage device.');
+    if (method === 'mobileApproval') {
+      gateButton.textContent = 'Waiting for mobile approval…';
+      reportStatus('Approve this sign-in on your trusted Safe Passage device.');
+    } else {
+      gateSecretKeySubmit.textContent = 'Checking Secret Key…';
+      reportStatus('Validating your account secret key…');
+    }
     try {
-      const result = await sendMessage({ type: 'AUTHENTICATE_AND_GET_CREDENTIALS', origin, pageUrl: location.href });
+      const result = await sendMessage({
+        type: 'AUTHENTICATE_AND_GET_CREDENTIALS',
+        method,
+        secretKey,
+        origin,
+        pageUrl: location.href,
+      });
       mobileApproved = true;
       gateCancelButton.style.display = 'none';
+      gateSecretKeyPanel.style.display = 'none';
       fillCredentials(result);
       reportStatus(result.requiresProForTotp
         ? 'Password filled. Authenticator code generation requires Pro.'
@@ -251,13 +312,14 @@
       gateButton.textContent = 'Checking site sign-in…';
     } catch (error) {
       reportStatus(error.message || 'Could not request approval.');
-      approvalCanceled = /approval canceled/i.test(error.message || '');
-      gateButton.textContent = 'Try approval again';
-      gateButton.disabled = false;
+      approvalCanceled = method === 'mobileApproval' && /approval canceled/i.test(error.message || '');
       gateCancelButton.style.display = 'none';
       cancelRequested = false;
     } finally {
+      gateSecretKeyInput.value = '';
+      gateSecretKeySubmit.textContent = 'Continue with Secret Key';
       busy = false;
+      updateGateActions();
     }
   }
 
@@ -305,6 +367,7 @@
     if (state.isSignedOut || gateHost) {
       ensureGate();
       setPageBlocked(true);
+      updateGateActions();
       if (!signedIn) reportStatus('Sign in to Safe Passage in the side panel to begin.');
       else if (site.lockedByPlan) reportStatus('This saved website exceeds the Free plan limit. Upgrade to Pro or remove another saved website.');
       else if (site.isVerified === false) reportStatus('This site has not been verified by an administrator.');
