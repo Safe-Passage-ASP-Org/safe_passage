@@ -168,7 +168,7 @@ public sealed class OrganizationsController(
         if (!isAdmin && membership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
             return Forbid();
 
-        var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken);
+        var (user, ambiguous) = await FindUserByIdentifierAsync(identifier, cancellationToken, excludePlatformAdmins: true);
         if (ambiguous)
             return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
         if (user is null)
@@ -541,10 +541,16 @@ public sealed class OrganizationsController(
 
     private async Task<(OrganizationUserLookupResponse? User, bool Ambiguous)> FindUserByIdentifierAsync(
         string identifier,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool excludePlatformAdmins = false)
     {
         var usernameMatches = await dbContext.Users.AsNoTracking()
-            .Where(user => user.IsActive && user.Username.ToLower() == identifier)
+            .Where(user => user.IsActive
+                && (!excludePlatformAdmins
+                    || (user.Role.ToUpper() != "ADMIN"
+                        && user.Role.ToUpper() != "ADMINISTRATOR"
+                        && user.Role.ToUpper() != "SUPER ADMIN"))
+                && user.Username.ToLower() == identifier)
             .Select(user => new OrganizationUserLookupResponse(user.Id, user.Username, user.Email, user.FullName))
             .Take(2)
             .ToListAsync(cancellationToken);
@@ -554,7 +560,12 @@ public sealed class OrganizationsController(
             return (null, true);
 
         var emailMatches = await dbContext.Users.AsNoTracking()
-            .Where(user => user.IsActive && user.Email.ToLower() == identifier)
+            .Where(user => user.IsActive
+                && (!excludePlatformAdmins
+                    || (user.Role.ToUpper() != "ADMIN"
+                        && user.Role.ToUpper() != "ADMINISTRATOR"
+                        && user.Role.ToUpper() != "SUPER ADMIN"))
+                && user.Email.ToLower() == identifier)
             .Select(user => new OrganizationUserLookupResponse(user.Id, user.Username, user.Email, user.FullName))
             .Take(2)
             .ToListAsync(cancellationToken);
