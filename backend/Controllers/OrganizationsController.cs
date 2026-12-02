@@ -324,8 +324,20 @@ public sealed class OrganizationsController(
         if (!await IsAdminOrOwnerAsync(organizationId, userId, cancellationToken))
             return Forbid();
 
+        var nameChanged = !string.Equals(organization.Name, request.Name!.Trim(), StringComparison.Ordinal);
+        var description = NormalizeDescription(request.Description);
+        var descriptionChanged = !string.Equals(organization.Description, description, StringComparison.Ordinal);
+        if (nameChanged || descriptionChanged)
+            await NotifyActiveOrganizationMembersAsync(
+                organizationId,
+                userId,
+                "Organization Updated",
+                $"{organization.Name} was updated by an organization administrator.",
+                cancellationToken,
+                excludeUserId: userId);
+
         organization.Name = request.Name!.Trim();
-        organization.Description = NormalizeDescription(request.Description);
+        organization.Description = description;
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var activeMemberCount = await dbContext.OrganizationMemberships.CountAsync(membership =>
@@ -402,6 +414,11 @@ public sealed class OrganizationsController(
             membership.JoinedAt = null;
         }
 
+        QueueOrganizationNotification(
+            actorId,
+            request.UserId,
+            "Organization Invitation Received",
+            $"You were invited to join {organization.Name} as a {role}.");
         await dbContext.SaveChangesAsync(cancellationToken);
         return Accepted(new InvitationResponse(organizationId, request.UserId, role.ToString(), "Invited"));
     }
@@ -430,7 +447,8 @@ public sealed class OrganizationsController(
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
-        if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
+        var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
+        if (organization is null)
             return NotFound();
         if (!await IsAdminOrOwnerAsync(organizationId, actorId, cancellationToken))
             return Forbid();
@@ -449,7 +467,16 @@ public sealed class OrganizationsController(
                 return Conflict(new { message = "The organization must have at least one active owner." });
         }
 
+        var previousRole = membership.Role;
         membership.Role = role;
+        if (previousRole != role)
+        {
+            QueueOrganizationNotification(
+                actorId,
+                memberUserId,
+                "Organization Role Updated",
+                $"Your role in {organization.Name} was changed from {previousRole} to {role}.");
+        }
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return NoContent();
@@ -489,7 +516,13 @@ public sealed class OrganizationsController(
             && await CountActiveOwnersAsync(organizationId, cancellationToken) <= 1)
             return Conflict(new { message = "The last active owner cannot be removed. Transfer ownership first." });
 
+        var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
         membership.Status = OrganizationMembershipStatus.Revoked;
+        QueueOrganizationNotification(
+            actorId,
+            memberUserId,
+            "Organization Membership Removed",
+            $"Your membership in {organization?.Name ?? "the organization"} was removed.");
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return NoContent();
@@ -513,6 +546,14 @@ public sealed class OrganizationsController(
             && await CountActiveOwnersAsync(organizationId, cancellationToken) <= 1)
             return Conflict(new { message = "The last active owner cannot leave. Transfer ownership first." });
 
+        var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
+        await NotifyActiveOrganizationMembersAsync(
+            organizationId,
+            userId,
+            "Organization Member Left",
+            $"A member left {organization?.Name ?? "the organization"}.",
+            cancellationToken,
+            excludeUserId: userId);
         membership.Status = OrganizationMembershipStatus.Revoked;
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -532,6 +573,13 @@ public sealed class OrganizationsController(
         if (!await IsAdminOrOwnerAsync(organizationId, userId, cancellationToken))
             return Forbid();
 
+        await NotifyActiveOrganizationMembersAsync(
+            organizationId,
+            userId,
+            "Organization Deactivated",
+            $"{organization.Name} was deactivated. Its members no longer have access to the organization.",
+            cancellationToken,
+            excludeUserId: userId);
         organization.IsActive = false;
         await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
@@ -555,6 +603,22 @@ public sealed class OrganizationsController(
                 && candidate.Status == OrganizationMembershipStatus.Invited, cancellationToken);
         if (membership is null)
             return NotFound(new { message = "No pending invitation was found for your account." });
+
+        if (accept)
+        {
+            var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
+            var joiningUser = await dbContext.Users.AsNoTracking()
+                .Where(user => user.Id == userId)
+                .Select(user => user.FullName ?? user.Username)
+                .SingleAsync(cancellationToken);
+            await NotifyActiveOrganizationMembersAsync(
+                organizationId,
+                userId,
+                "Organization Member Joined",
+                $"{joiningUser} joined {organization?.Name ?? "the organization"}.",
+                cancellationToken,
+                excludeUserId: userId);
+        }
 
         membership.Status = accept
             ? OrganizationMembershipStatus.Active
@@ -712,6 +776,39 @@ public sealed class OrganizationsController(
             && membership.Role == OrganizationMembershipRole.Owner
             && membership.Status == OrganizationMembershipStatus.Active,
             cancellationToken);
+
+    private void QueueOrganizationNotification(Guid actorUserId, Guid recipientUserId, string action, string message)
+    {
+        dbContext.ActivityLogs.Add(new ActivityLog
+        {
+            Id = Guid.NewGuid(),
+            Timestamp = DateTimeOffset.UtcNow,
+            UserId = actorUserId,
+            TargetUserId = recipientUserId,
+            Action = action,
+            Resource = message,
+            Status = ActivityLogStatus.Success
+        });
+    }
+
+    private async Task NotifyActiveOrganizationMembersAsync(
+        Guid organizationId,
+        Guid actorUserId,
+        string action,
+        string message,
+        CancellationToken cancellationToken,
+        Guid? excludeUserId = null)
+    {
+        var memberIds = await dbContext.OrganizationMemberships.AsNoTracking()
+            .Where(membership => membership.OrganizationId == organizationId
+                && membership.Status == OrganizationMembershipStatus.Active
+                && (!excludeUserId.HasValue || membership.UserId != excludeUserId.Value))
+            .Select(membership => membership.UserId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var memberId in memberIds.Distinct())
+            QueueOrganizationNotification(actorUserId, memberId, action, message);
+    }
 
     private bool TryGetUserId(out Guid userId)
     {

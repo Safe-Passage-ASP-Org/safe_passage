@@ -208,6 +208,15 @@ public sealed class ApplicationDbContext(
             return true;
         }
 
+        if (action.StartsWith("organization ", StringComparison.Ordinal))
+        {
+            category = "Organization";
+            title = activity.Action;
+            message = activity.Resource;
+            href = "/organizations";
+            return true;
+        }
+
         if (action.Contains("application access verification") && activity.Status == ActivityLogStatus.Denied)
         {
             title = "Application access blocked";
