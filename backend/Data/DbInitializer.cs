@@ -15,17 +15,23 @@ public static class DbInitializer
     public static readonly Guid AdminApplicationId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     public static readonly Guid FinanceTestApplicationId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     public static readonly Guid FinanceDemoUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    public static readonly Guid TeamWorkspaceDemoApplicationId = Guid.Parse("88888888-8888-8888-8888-888888888888");
+    public static readonly Guid LearningHubDemoApplicationId = Guid.Parse("99999999-9999-9999-9999-999999999999");
 
     public static void InitializeProductionBaseline(
         ApplicationDbContext dbContext,
         IPasswordHasher<User> passwordHasher,
         string? bootstrapAdminEmail = null,
         string? bootstrapAdminPassword = null,
-        string? financeDemoLaunchUrl = null)
+        string? financeDemoLaunchUrl = null,
+        string? teamWorkspaceLaunchUrl = null,
+        string? learningHubLaunchUrl = null)
     {
         EnsureApplication(dbContext, MobileApplicationId, "Safe Passage Mobile", "Safe Passage mobile client.");
         EnsureApplication(dbContext, AdminApplicationId, "Safe Passage Admin", "Safe Passage administration portal.");
         EnsureFinanceDemoApplication(dbContext, financeDemoLaunchUrl);
+        EnsureDemoApplication(dbContext, TeamWorkspaceDemoApplicationId, "Team Workspace", "A fictional project workspace for demonstrating team application access and protected collaboration data.", "Work", teamWorkspaceLaunchUrl, "team-workspace");
+        EnsureDemoApplication(dbContext, LearningHubDemoApplicationId, "Learning Hub", "A fictional learning portal for demonstrating protected course and student progress data.", "Education", learningHubLaunchUrl, "learning-hub");
         EnsureFinanceDemoUser(dbContext, passwordHasher);
         EnsurePolicy(
             dbContext,
@@ -63,11 +69,15 @@ public static class DbInitializer
     public static void Initialize(
         ApplicationDbContext dbContext,
         IPasswordHasher<User> passwordHasher,
-        string? financeDemoLaunchUrl = null)
+        string? financeDemoLaunchUrl = null,
+        string? teamWorkspaceLaunchUrl = null,
+        string? learningHubLaunchUrl = null)
     {
         EnsureApplication(dbContext, MobileApplicationId, "Safe Passage Mobile", "Safe Passage mobile client.");
         EnsureApplication(dbContext, AdminApplicationId, "Safe Passage Admin", "Safe Passage administration portal.");
         EnsureFinanceDemoApplication(dbContext, financeDemoLaunchUrl);
+        EnsureDemoApplication(dbContext, TeamWorkspaceDemoApplicationId, "Team Workspace", "A fictional project workspace for demonstrating team application access and protected collaboration data.", "Work", teamWorkspaceLaunchUrl, "team-workspace");
+        EnsureDemoApplication(dbContext, LearningHubDemoApplicationId, "Learning Hub", "A fictional learning portal for demonstrating protected course and student progress data.", "Education", learningHubLaunchUrl, "learning-hub");
         EnsureFinanceDemoUser(dbContext, passwordHasher);
         EnsurePolicy(
             dbContext,
@@ -398,6 +408,38 @@ public static class DbInitializer
         application.Description = "A safe, fictional finance dashboard for demonstrating application access, trusted-device approval, and access denial. No real financial data is used.";
         application.LaunchUrl = string.IsNullOrWhiteSpace(launchUrl) ? "http://localhost:5092/finance-demo" : launchUrl.Trim();
         application.Category = "Finance";
+        application.IsPublished = true;
+        application.AllowAccessRequests = true;
+        dbContext.SaveChanges();
+    }
+
+    private static void EnsureDemoApplication(
+        ApplicationDbContext dbContext,
+        Guid id,
+        string name,
+        string description,
+        string category,
+        string? launchUrl,
+        string route)
+    {
+        var application = dbContext.Applications.SingleOrDefault(candidate => candidate.Id == id)
+            ?? dbContext.Applications.SingleOrDefault(candidate => candidate.Name == name);
+
+        if (application is null)
+        {
+            application = new Application { Id = id, Name = name };
+            dbContext.Applications.Add(application);
+        }
+        else if (application.Id != id)
+        {
+            return;
+        }
+
+        application.Description = description;
+        application.LaunchUrl = string.IsNullOrWhiteSpace(launchUrl)
+            ? $"http://localhost:5092/{route}"
+            : launchUrl.Trim();
+        application.Category = category;
         application.IsPublished = true;
         application.AllowAccessRequests = true;
         dbContext.SaveChanges();

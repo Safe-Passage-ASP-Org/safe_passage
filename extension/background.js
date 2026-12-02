@@ -24,10 +24,25 @@ async function getState() {
   };
 }
 
-async function waitForMfaApproval(apiUrl, sessionToken) {
+function abortableDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    }
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+async function waitForMfaApproval(apiUrl, sessionToken, signal) {
   const deadline = Date.now() + 5 * 60 * 1000;
   while (Date.now() < deadline) {
-    const res = await fetch(`${apiUrl}/api/auth/mfa/status/${encodeURIComponent(sessionToken)}`);
+    const res = await fetch(`${apiUrl}/api/auth/mfa/status/${encodeURIComponent(sessionToken)}`, { signal });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || err.title || `MFA check failed (${res.status})`);
@@ -39,40 +54,49 @@ async function waitForMfaApproval(apiUrl, sessionToken) {
     if (body.status === 'Denied' || body.status === 'Expired') {
       throw new Error(`MFA ${body.status.toLowerCase()}.`);
     }
-    await new Promise((r) => setTimeout(r, 2000));
+    await abortableDelay(2000, signal);
   }
   throw new Error('MFA approval timed out.');
 }
 
 async function requestSiteApproval(apiUrl, accessToken, origin, tabId) {
-  const res = await fetch(`${apiUrl}/api/integrations/access/request-approval`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({ origin }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401) {
-      await chrome.storage.local.remove('accessToken');
-      throw new Error('Safe Passage session expired. Sign in again from the extension menu.');
-    }
-    throw new Error(body.detail || body.title || `Could not request approval (${res.status})`);
-  }
-  if (!body.mfaRequired || !body.sessionToken) {
-    throw new Error('Safe Passage did not create an approval request.');
-  }
-
-  pendingApprovals.set(origin, body.sessionToken);
-  if (Number.isInteger(tabId)) {
-    chrome.tabs.sendMessage(tabId, { type: 'APPROVAL_PENDING' }, () => void chrome.runtime.lastError);
-  }
+  const controller = new AbortController();
+  const approval = { sessionToken: '', controller };
+  pendingApprovals.set(origin, approval);
   try {
-    return await waitForMfaApproval(apiUrl, body.sessionToken);
+    const res = await fetch(`${apiUrl}/api/integrations/access/request-approval`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ origin }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401) {
+        await chrome.storage.local.remove('accessToken');
+        throw new Error('Safe Passage session expired. Sign in again from the extension menu.');
+      }
+      throw new Error(body.detail || body.title || `Could not request approval (${res.status})`);
+    }
+    if (!body.mfaRequired || !body.sessionToken) {
+      throw new Error('Safe Passage did not create an approval request.');
+    }
+
+    approval.sessionToken = body.sessionToken;
+    if (Number.isInteger(tabId)) {
+      chrome.tabs.sendMessage(tabId, { type: 'APPROVAL_PENDING' }, () => void chrome.runtime.lastError);
+    }
+    return await waitForMfaApproval(apiUrl, body.sessionToken, controller.signal);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error('Approval canceled. This page remains locked; retry approval or leave using browser navigation.');
+    }
+    throw error;
   } finally {
-    pendingApprovals.delete(origin);
+    if (pendingApprovals.get(origin) === approval) pendingApprovals.delete(origin);
   }
 }
 
@@ -224,7 +248,7 @@ async function getVaultSiteCredentials(apiUrl, approvedToken, vaultSiteId) {
 }
 
 async function resendSiteApproval(apiUrl, origin) {
-  const sessionToken = pendingApprovals.get(origin);
+  const sessionToken = pendingApprovals.get(origin)?.sessionToken;
   if (!sessionToken) throw new Error('There is no pending approval request for this site.');
   const state = await getState();
   const res = await fetch(`${apiUrl}/api/auth/mfa/resend`, {
@@ -240,12 +264,16 @@ async function resendSiteApproval(apiUrl, origin) {
   return { message: body.message || 'Approval request resent.' };
 }
 
-async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
+async function loginToSafePassage({ apiUrl, username, password, deviceId, method = 'mobileApproval', secretKey }) {
   const base = (apiUrl || DEFAULT_API_URL).replace(/\/+$/, '');
-  const res = await fetch(`${base}/api/auth/login`, {
+  const usingSecretKey = method === 'secretKey';
+  if (!usingSecretKey && method !== 'mobileApproval') throw new Error('Choose a Safe Passage sign-in method.');
+  const res = await fetch(`${base}${usingSecretKey ? '/api/auth/extension/secret-key' : '/api/auth/login'}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password, deviceId: deviceId || undefined }),
+    body: JSON.stringify(usingSecretKey
+      ? { secretKey }
+      : { username, password, deviceId: deviceId || undefined }),
   });
 
   const body = await res.json().catch(() => ({}));
@@ -254,7 +282,7 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
   }
 
   let token = body.accessToken || '';
-  if (body.mfaRequired && body.sessionToken) {
+  if (!usingSecretKey && body.mfaRequired && body.sessionToken) {
     token = await waitForMfaApproval(base, body.sessionToken);
   }
 
@@ -263,10 +291,10 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
   await chrome.storage.local.set({
     apiUrl: base,
     accessToken: token,
-    username,
+    username: body.username || username || 'Safe Passage user',
   });
 
-  return { ok: true, username };
+  return { ok: true, username: body.username || username || 'Safe Passage user' };
 }
 
 async function verifyAccess(apiUrl, accessToken, applicationId) {
@@ -440,6 +468,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         totpCode,
         requiresProForTotp,
       };
+    }
+
+    if (msg.type === 'CANCEL_SITE_APPROVAL') {
+      const pending = pendingApprovals.get(msg.origin);
+      if (!pending) return { canceled: false };
+      pending.controller.abort();
+      return { canceled: true };
     }
 
     if (msg.type === 'GET_CURRENT_TOTP') {

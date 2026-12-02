@@ -4,8 +4,8 @@
 @inject AdminNotificationService AdminNotifications
 
 <PageTitle>Applications – Safe Passage</PageTitle>
-<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Register protected applications and assign access to users, groups, and organizations.</p></div>
-<div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>Application registry and access assignments</span></div><button class="apps-primary" @onclick="OpenCreate" disabled="@Saving">＋ Add application</button></div>
+<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Register applications with Safe Passage and assign access to users and groups.</p></div>
+<div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>App registrations and access assignments</span></div><button class="apps-primary" @onclick="OpenCreate" disabled="@Saving">＋ Register application</button></div>
 <div class="apps-sort"><input type="search" aria-label="Search applications" placeholder="Search applications…" @bind="SearchTerm" @bind:event="oninput" /><label for="application-sort">Sort by</label><select id="application-sort" aria-label="Sort applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="users-desc">Most user assignments</option><option value="groups-desc">Most group assignments</option></select></div>
 @if (!string.IsNullOrWhiteSpace(Error)) { <div class="apps-alert" role="alert">@Error</div> }
 @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="apps-notice" role="status">@Notice@if (!string.IsNullOrWhiteSpace(NewClientSecret)) { <p>New client secret (shown once): <code>@NewClientSecret</code></p> }</div> }
@@ -21,7 +21,7 @@
     </section>
 }
 @if (Loading) { <p class="apps-state" role="status">Loading applications…</p> }
-else if (RegisteredApplications.Count == 0) { <div class="sp-card apps-state">No applications registered. Add an application to configure access assignments.</div> }
+else if (RegisteredApplications.Count == 0) { <div class="sp-card apps-state">No applications registered. Register an application to configure access assignments.</div> }
 else if (!FilteredApplications.Any()) { <div class="sp-card apps-state">No applications match “@SearchTerm”. Try another search.</div> }
 else
 {
@@ -46,7 +46,7 @@ else
 @if (EditModal)
 {
     <div class="apps-backdrop" @onclick="CloseModals"><section class="apps-modal" role="dialog" aria-modal="true" aria-labelledby="app-title" @onclick:stopPropagation="true">
-        <header><div><small>APPLICATION REGISTRY</small><h2 id="app-title">@(Editing is null ? "Add application" : "Edit application")</h2></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
+        <header><div><small>APPLICATION REGISTRY</small><h2 id="app-title">@(Editing is null ? "Register application" : "Edit application")</h2></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
         <form @onsubmit="SaveAppAsync" @onsubmit:preventDefault="true">
             <label>Application Name<input required maxlength="200" @bind="Draft.Name" /></label>
             <label>Login/Web URL<input required type="url" maxlength="2048" @bind="Draft.LaunchUrl" placeholder="https://example.com/login" /><small>Users open this address from My Applications. Use an HTTPS URL.</small></label>
@@ -60,7 +60,7 @@ else
             <footer>
                 @if (Editing is not null) { <button type="button" class="apps-delete" @onclick="DeleteAppAsync" disabled="@Saving">Delete</button> }
                 <button type="button" class="apps-cancel" @onclick="CloseModals" disabled="@Saving">Cancel</button>
-                <button class="apps-primary" type="submit" disabled="@Saving">@(Saving ? "Saving…" : "Save application")</button>
+                <button class="apps-primary" type="submit" disabled="@Saving">@(Saving ? "Saving…" : Editing is null ? "Register application" : "Save changes")</button>
             </footer></form>
     </section></div>
 }

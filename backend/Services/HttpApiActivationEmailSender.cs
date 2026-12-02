@@ -39,29 +39,27 @@ public sealed class HttpApiActivationEmailSender(
         CancellationToken cancellationToken)
     {
         var subject = "Finish setting up your Safe Passage account";
-        var body = $"Hello {username},\n\n"
-            + (requiresPasswordSetup
-                ? "Open the following one-time link to activate your Safe Passage account and choose your password:\n\n"
-                : "Open the following one-time link to verify your email address and activate your Safe Passage account:\n\n")
-            + $"{activationUrl}\n\n"
-            + "This link expires soon. If you did not expect this invitation, you can ignore this message.";
+        var body = SmtpEmailSender.FormatActivationBody(username, activationUrl, requiresPasswordSetup);
+        var htmlBody = SmtpEmailSender.FormatActivationHtmlBody(
+            username, activationUrl, requiresPasswordSetup, ResolveLogoUrl());
 
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken, htmlBody);
             return;
         }
 
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken, htmlBody);
             return;
         }
 
         var smtpFallback = new SmtpEmailSender(smtpOptions);
-        await smtpFallback.SendActivationEmailAsync(email, username, activationUrl, requiresPasswordSetup, cancellationToken);
+        await smtpFallback.SendActivationEmailAsync(
+            email, username, activationUrl, requiresPasswordSetup, cancellationToken, ResolveLogoUrl());
     }
 
     public async Task SendAdminEmailChangeVerificationAsync(

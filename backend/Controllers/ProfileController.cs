@@ -95,6 +95,7 @@ public sealed class ProfileController(
     {
         var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null) return Unauthorized();
+        if (IsAdministratorRole(user.Role)) return Forbid();
 
         var rawSecretKey = "sp_sk_" + WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var now = DateTimeOffset.UtcNow;
@@ -282,9 +283,14 @@ public sealed class ProfileController(
             user.BackupEmail,
             user.Role,
             user.ProfileImageData,
-            !string.IsNullOrWhiteSpace(user.AccountSecretKeyHash),
-            user.AccountSecretKeyPrefix,
-            user.AccountSecretKeyCreatedAt);
+            !IsAdministratorRole(user.Role) && !string.IsNullOrWhiteSpace(user.AccountSecretKeyHash),
+            IsAdministratorRole(user.Role) ? null : user.AccountSecretKeyPrefix,
+            IsAdministratorRole(user.Role) ? null : user.AccountSecretKeyCreatedAt);
+
+    private static bool IsAdministratorRole(string role) =>
+        string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryValidateProfileImage(string? imageData, out string error)
     {

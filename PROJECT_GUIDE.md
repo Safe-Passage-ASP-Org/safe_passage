@@ -51,13 +51,19 @@ In short, Vercel and the web/mobile clients provide user interfaces; Render runs
 ## 6. Add an Application with an Administrator Account
 
 1. Sign in through **Admin Login** using the 6-digit OTP sent to the administrator's verified email.
-2. Open **Applications** in the administrator portal and select **Add application**.
-3. Enter the **Application Name**, **Login/Web URL**, and **Category**. Add a description or autofill username/password if needed, then select **Save application**.
+2. Open **Applications** in the administrator portal and select **Register application**.
+3. Enter the **Application Name**, **Login/Web URL**, and **Category**. Add a description or autofill username/password if needed, then select **Register application**.
 4. In the application's card, select **Manage access**.
 5. Select the users and/or groups that should receive access, then save the assignments.
 6. Those assignments determine which users see the application under **My Applications**. Adding an application by itself does not assign it to every account.
 
-## 7. Add a Custom Site with a User Account
+## 7. Open the Demo Applications
+
+The project includes three fictional demo applications: **Company Finance**, **Team Workspace**, and **Learning Hub**. They are registered in Safe Passage's application catalog at API startup. Users can browse them, request access, and launch them after an administrator assigns access. Admins can manage assignments by selecting **Manage access** on an application's card.
+
+Each demo uses the existing Safe Passage API login, mobile approval, and application-access verification flow. The app remains locked until sign-in and access checks succeed. This follows JumpCloud's app registration, assignment, and user-catalog experience; it does not add OIDC or SCIM to the demo-app sign-in flow. Each app uses its own browser tab title and icon.
+
+## 8. Add a Custom Site with a User Account
 
 1. Install the extension in Chrome or Edge. Open the browser's extensions page, turn on **Developer mode**, select **Load unpacked**, and choose the project's `extension/` folder. If you already installed it, skip this step.
 2. Open the Safe Passage extension from the browser toolbar. Enter the Safe Passage API URL (`https://safe-passage-api.onrender.com`), your Safe Passage username or email, and password; select **Sign in & Wait for MFA**. Approve this extension sign-in on a trusted mobile device if requested.
