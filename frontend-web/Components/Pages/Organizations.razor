@@ -1,4 +1,5 @@
 @page "/organizations"
+@implements IDisposable
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
 @inject NavigationManager Navigation
@@ -92,7 +93,26 @@ else
             <form @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault>
                 <label>Name<input @bind="DraftName" required maxlength="120" /></label>
                 <label>Description<textarea @bind="DraftDescription" maxlength="1000" rows="3"></textarea></label>
-                <label>Initial owner username or email<input @bind="DraftOwnerIdentifier" @bind:event="oninput" maxlength="320" required /></label>
+                <label>Initial owner username or email
+                    <span class="org-autocomplete">
+                        <input @bind="DraftOwnerIdentifier" @bind:event="oninput" @bind:after="OwnerSearchChangedAsync" maxlength="320" required autocomplete="off" />
+                        @if (OwnerSuggestions.Count > 0)
+                        {
+                            <div class="org-suggestions" role="listbox" aria-label="Suggested initial owners">
+                                @foreach (var suggestion in OwnerSuggestions)
+                                {
+                                    <button type="button" role="option" @onclick="() => SelectOwnerSuggestion(suggestion)">
+                                        <strong>@(suggestion.FullName ?? suggestion.Username)</strong><small>@suggestion.Username · @suggestion.Email</small>
+                                    </button>
+                                }
+                            </div>
+                        }
+                        else if (OwnerSearchAttempted && !LookingUpOwner)
+                        {
+                            <div class="org-suggestions-empty" role="status">No eligible users found.</div>
+                        }
+                    </span>
+                </label>
                 <button type="button" class="org-secondary" @onclick="ResolveOwnerAsync" disabled="@(LookingUpOwner || Saving)">@(LookingUpOwner ? "Finding account…" : "Find account")</button>
                 @if (SelectedOwner is not null)
                 {
@@ -107,7 +127,7 @@ else
 }
 
 <style>
-    .sp-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.org-card{padding:18px;display:grid;gap:16px}.org-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.org-card h2{margin:0 0 6px;color:var(--sp-text-primary);font-size:16px}.org-card p{margin:0;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-badge{flex:0 0 auto;border-radius:99px;padding:5px 9px;background:#e6f5ef;color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-badge.pending{background:#fff4d6;color:#8a5b00}.org-badge.archived{background:#e2e8f0;color:#475569}.org-card-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#64748b;font-size:11px}.org-open{display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid #e9eef0;color:#087f75;text-decoration:none;font-size:12px;font-weight:650}.org-state{display:grid;gap:6px;padding:26px;color:#64748b;font-size:13px}.org-state strong{color:var(--sp-text-primary)}.org-alert,.org-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-alert{background:#fcecea;color:#9d332b}.org-alert button{margin-left:8px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.org-notice{background:#edf7f2;color:#087f5b}.org-primary,.org-secondary{border:0;border-radius:5px;padding:9px 13px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-primary{background:#087f75;color:#fff}.org-secondary{background:#f1f5f9;color:#334155}.org-primary:disabled,.org-secondary:disabled{opacity:.55;cursor:wait}.org-actions{display:flex;gap:8px}.org-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a80}.org-modal{background:var(--sp-bg-card);color:var(--sp-text-primary);width:min(100%,480px);max-height:90vh;overflow:auto;border-radius:9px;padding:24px;box-shadow:0 20px 60px #0f172a40}.org-modal header{display:flex;justify-content:space-between;margin-bottom:14px}.org-modal header small{font-size:10px;color:#087f75;font-weight:700}.org-modal h2{font-size:20px;margin:5px 0}.org-help{color:var(--sp-text-secondary);font-size:12px}.org-close{border:0;background:none;color:#64748b;font-size:24px;cursor:pointer}.org-modal form{display:grid;gap:13px}.org-modal label{display:grid;gap:6px;color:var(--sp-text-secondary);font-size:12px;font-weight:650}.org-modal input,.org-modal textarea,.org-modal select{width:100%;border:1px solid var(--sp-topbar-border);border-radius:5px;padding:10px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:13px}.org-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}@@media(max-width:560px){.sp-page-header{display:grid}.org-card-heading{display:grid}.org-actions{flex-wrap:wrap}}
+    .sp-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.org-card{padding:18px;display:grid;gap:16px}.org-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.org-card h2{margin:0 0 6px;color:var(--sp-text-primary);font-size:16px}.org-card p{margin:0;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-badge{flex:0 0 auto;border-radius:99px;padding:5px 9px;background:#e6f5ef;color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-badge.pending{background:#fff4d6;color:#8a5b00}.org-badge.archived{background:#e2e8f0;color:#475569}.org-card-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#64748b;font-size:11px}.org-open{display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid #e9eef0;color:#087f75;text-decoration:none;font-size:12px;font-weight:650}.org-state{display:grid;gap:6px;padding:26px;color:#64748b;font-size:13px}.org-state strong{color:var(--sp-text-primary)}.org-alert,.org-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-alert{background:#fcecea;color:#9d332b}.org-alert button{margin-left:8px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.org-notice{background:#edf7f2;color:#087f5b}.org-primary,.org-secondary{border:0;border-radius:5px;padding:9px 13px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-primary{background:#087f75;color:#fff}.org-secondary{background:#f1f5f9;color:#334155}.org-primary:disabled,.org-secondary:disabled{opacity:.55;cursor:wait}.org-actions{display:flex;gap:8px}.org-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a80}.org-modal{background:var(--sp-bg-card);color:var(--sp-text-primary);width:min(100%,480px);max-height:90vh;overflow:auto;border-radius:9px;padding:24px;box-shadow:0 20px 60px #0f172a40}.org-modal header{display:flex;justify-content:space-between;margin-bottom:14px}.org-modal header small{font-size:10px;color:#087f75;font-weight:700}.org-modal h2{font-size:20px;margin:5px 0}.org-help{color:var(--sp-text-secondary);font-size:12px}.org-close{border:0;background:none;color:#64748b;font-size:24px;cursor:pointer}.org-modal form{display:grid;gap:13px}.org-modal label{display:grid;gap:6px;color:var(--sp-text-secondary);font-size:12px;font-weight:650}.org-modal input,.org-modal textarea,.org-modal select{width:100%;border:1px solid var(--sp-topbar-border);border-radius:5px;padding:10px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:13px}.org-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}.org-autocomplete{position:relative;display:block}.org-suggestions,.org-suggestions-empty{position:absolute;top:calc(100% + 3px);left:0;right:0;z-index:20;max-height:240px;overflow:auto;border:1px solid var(--sp-topbar-border);border-radius:6px;background:var(--sp-bg-card);box-shadow:0 8px 24px #0f172a20}.org-suggestions button{display:grid;width:100%;gap:3px;padding:9px 11px;border:0;border-bottom:1px solid var(--sp-topbar-border);background:transparent;color:var(--sp-text-primary);text-align:left;cursor:pointer}.org-suggestions button:last-child{border-bottom:0}.org-suggestions button:hover,.org-suggestions button:focus{background:var(--sp-bg-hover,#f1f5f9)}.org-suggestions strong{font-size:12px}.org-suggestions small{color:var(--sp-text-secondary);font-size:10px;font-weight:400}.org-suggestions-empty{padding:10px;color:var(--sp-text-secondary);font-size:11px;font-weight:400}@@media(max-width:560px){.sp-page-header{display:grid}.org-card-heading{display:grid}.org-actions{flex-wrap:wrap}}
 </style>
 
 @code {
@@ -116,7 +136,10 @@ else
     private bool Busy;
     private bool Saving;
     private bool LookingUpOwner;
+    private bool OwnerSearchAttempted;
     private bool CreateOpen;
+    private CancellationTokenSource? _ownerSearchCancellation;
+    private List<OrganizationUserLookup> OwnerSuggestions = [];
     private string DraftName = "";
     private string DraftDescription = "";
     private string _draftOwnerIdentifier = "";
@@ -129,6 +152,7 @@ else
             _draftOwnerIdentifier = value;
             SelectedOwner = null;
             OwnerLookupError = "";
+            OwnerSearchAttempted = false;
         }
     }
     private OrganizationUserLookup? SelectedOwner;
@@ -158,6 +182,8 @@ else
         DraftDescription = "";
         DraftOwnerIdentifier = "";
         SelectedOwner = null;
+        OwnerSuggestions = [];
+        OwnerSearchAttempted = false;
         OwnerLookupError = "";
         FormError = "";
         CreateOpen = true;
@@ -204,6 +230,52 @@ else
         try { SelectedOwner = await Api.LookupOrganizationUserAsync(DraftOwnerIdentifier); }
         catch (Exception exception) { OwnerLookupError = exception.Message; }
         finally { LookingUpOwner = false; }
+    }
+
+    private async Task OwnerSearchChangedAsync()
+    {
+        _ownerSearchCancellation?.Cancel();
+        _ownerSearchCancellation?.Dispose();
+        var cancellation = _ownerSearchCancellation = new CancellationTokenSource();
+        OwnerSuggestions = [];
+        OwnerSearchAttempted = DraftOwnerIdentifier.Trim().Length >= 2;
+        if (!OwnerSearchAttempted)
+        {
+            LookingUpOwner = false;
+            return;
+        }
+
+        LookingUpOwner = true;
+        try
+        {
+            await Task.Delay(250, cancellation.Token);
+            var suggestions = await Api.SuggestOrganizationUsersAsync(DraftOwnerIdentifier.Trim(), cancellation.Token);
+            if (!cancellation.IsCancellationRequested) OwnerSuggestions = suggestions;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (!cancellation.IsCancellationRequested) OwnerLookupError = exception.Message;
+        }
+        finally
+        {
+            if (!cancellation.IsCancellationRequested) LookingUpOwner = false;
+        }
+    }
+
+    private void SelectOwnerSuggestion(OrganizationUserLookup user)
+    {
+        DraftOwnerIdentifier = user.Username;
+        SelectedOwner = user;
+        OwnerSuggestions = [];
+        OwnerSearchAttempted = false;
+        OwnerLookupError = "";
+    }
+
+    public void Dispose()
+    {
+        _ownerSearchCancellation?.Cancel();
+        _ownerSearchCancellation?.Dispose();
     }
 
     private async Task RespondToInvitationAsync(OrganizationSummary organization, bool accept)

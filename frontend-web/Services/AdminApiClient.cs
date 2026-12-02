@@ -357,6 +357,19 @@ public sealed class AdminApiClient(HttpClient http)
         CancellationToken cancellationToken = default) =>
         LookupOrganizationUserCoreAsync($"api/organizations/{organizationId}/user-lookup", identifier, cancellationToken);
 
+    public async Task<List<OrganizationUserLookup>> SuggestOrganizationUsersAsync(
+        string query,
+        CancellationToken cancellationToken = default) =>
+        await GetOrganizationJsonAsync<List<OrganizationUserLookup>>(
+            $"api/organizations/user-suggestions?query={Uri.EscapeDataString(query)}", cancellationToken) ?? [];
+
+    public async Task<List<OrganizationUserLookup>> SuggestOrganizationInviteesAsync(
+        Guid organizationId,
+        string query,
+        CancellationToken cancellationToken = default) =>
+        await GetOrganizationJsonAsync<List<OrganizationUserLookup>>(
+            $"api/organizations/{organizationId}/user-suggestions?query={Uri.EscapeDataString(query)}", cancellationToken) ?? [];
+
     private async Task<OrganizationUserLookup> LookupOrganizationUserCoreAsync(
         string path,
         string identifier,
