@@ -1,0 +1,236 @@
+@implements IDisposable
+@inject SafePassage.Web.Services.AdminApiClient Api
+@inject IConfiguration Configuration
+
+<PageTitle>@ApplicationName</PageTitle>
+<HeadContent>
+    <link rel="icon" type="image/svg+xml" href="@IconPath" />
+    <meta name="theme-color" content="@Accent" />
+</HeadContent>
+
+<main class="demo-app-shell" style="@ThemeStyle">
+    <header class="demo-app-header">
+        <div class="demo-app-brand">
+            <span class="demo-app-mark">@Initials</span>
+            <span><strong>@ApplicationName</strong><small>DEMO APPLICATION</small></span>
+        </div>
+        <span class="demo-protected"><i></i> Protected by Safe Passage</span>
+    </header>
+
+    @if (Unlocked)
+    {
+        <section class="demo-workspace">
+            <div class="demo-workspace-heading">
+                <div><span class="demo-eyebrow">@SectionLabel</span><h1>@WorkspaceTitle</h1><p>Welcome, @SignedInAs</p></div>
+                <button class="demo-secondary" type="button" @onclick="SignOut">Sign out</button>
+            </div>
+            <div class="demo-authorized-banner" role="status"><span class="demo-authorized-check">✓</span><span><strong>Application access verified</strong><small>Safe Passage authorized @ApplicationName for this session.</small></span><b>SECURE</b></div>
+            <p class="demo-sample-note">Sample workspace · Fictional information for project demonstration only.</p>
+            @if (AuthorizedContent is not null)
+            {
+                @AuthorizedContent(SignedInAs)
+            }
+        </section>
+    }
+    else if (MfaPending)
+    {
+        <section class="demo-auth-card" aria-labelledby="demo-mfa-title">
+            <span class="demo-eyebrow">SAFE PASSAGE APPROVAL</span>
+            <div class="demo-lock">✓</div>
+            <h1 id="demo-mfa-title">Approve this sign-in</h1>
+            <p>Open Safe Passage on your trusted mobile device and approve the @ApplicationName request. This page will continue after approval.</p>
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="demo-error" role="alert">@Error @if (NeedsDeviceSetup) { <div class="demo-device-setup"><a href="@MobileUrl" target="_blank" rel="noopener noreferrer">Open Safe Passage Mobile</a> and choose <strong>First time on this phone? Set up device</strong>.</div> }</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="demo-notice" role="status">@Notice</div> }
+            <div class="demo-pending"><span class="demo-spinner"></span><span><strong>Waiting for mobile approval</strong><small>Keep this page open while you approve the request.</small></span></div>
+            <button class="demo-link-button" type="button" @onclick="ResendApprovalAsync" disabled="@Busy">@(Busy ? "Sending…" : "Resend approval request")</button>
+            <button class="demo-secondary demo-full" type="button" @onclick="CancelMfa">Cancel sign-in</button>
+        </section>
+    }
+    else
+    {
+        <section class="demo-auth-card" aria-labelledby="demo-title">
+            <span class="demo-eyebrow">@SectionLabel</span>
+            <div class="demo-lock">@LockMark</div>
+            <h1 id="demo-title">@LoginHeading</h1>
+            <p>@LoginDescription</p>
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="demo-error" role="alert">@Error @if (NeedsDeviceSetup) { <div class="demo-device-setup"><a href="@MobileUrl" target="_blank" rel="noopener noreferrer">Open Safe Passage Mobile</a> and choose <strong>First time on this phone? Set up device</strong>, then sign in again.</div> }</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="demo-notice" role="status">@Notice</div> }
+            <form class="demo-login-form" @onsubmit="SignInAsync" @onsubmit:preventDefault="true">
+                <label for="demo-username">Safe Passage username or email</label>
+                <input id="demo-username" @bind="Username" autocomplete="username" autocapitalize="none" required disabled="@Busy" />
+                <label for="demo-password">Password</label>
+                <input id="demo-password" type="password" @bind="Password" autocomplete="current-password" required disabled="@Busy" />
+                <button class="demo-primary" type="submit" disabled="@Busy">@(Busy ? "Connecting…" : "Continue securely") <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="demo-login-foot">Safe Passage checks your app assignment and device policy after sign-in. Request access from Browse Applications if needed.</p>
+        </section>
+    }
+
+    <footer class="demo-footer">@ApplicationName · Safe Passage protected demo · No real user data</footer>
+</main>
+
+<style>
+    .demo-app-shell{--demo-ink:#172b24;--demo-muted:#708077;--demo-line:#e0e8e2;min-height:100vh;padding:0 24px 28px;background:#f2f6f2;color:var(--demo-ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}.demo-app-header{max-width:1080px;height:76px;margin:auto;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--demo-line)}.demo-app-brand{display:flex;align-items:center;gap:10px;color:inherit}.demo-app-brand>span:last-child{display:grid;gap:2px}.demo-app-brand strong{font-size:14px}.demo-app-brand small{color:var(--demo-muted);font-size:8px;letter-spacing:1.4px}.demo-app-mark{width:35px;height:35px;display:grid;place-items:center;border-radius:8px;background:var(--demo-accent);color:white;font-weight:750;font-size:11px}.demo-protected{display:flex;align-items:center;gap:7px;color:#52655a;font-size:10px;font-weight:650}.demo-protected i{width:8px;height:8px;border-radius:50%;background:#20815e}.demo-auth-card{width:min(100%,440px);margin:60px auto 0;padding:35px 38px;border:1px solid var(--demo-line);border-radius:12px;background:#fff;box-shadow:0 12px 35px rgba(22,54,37,.07)}.demo-eyebrow{color:var(--demo-accent);font-size:9px;font-weight:750;letter-spacing:1.5px}.demo-lock{width:48px;height:48px;margin:24px 0 19px;display:grid;place-items:center;border-radius:12px;background:var(--demo-soft);color:var(--demo-accent);font-size:22px;font-weight:700}.demo-auth-card h1,.demo-workspace h1{margin:0;color:#172b24;font-size:28px;line-height:1.15;letter-spacing:-.6px}.demo-auth-card>p{margin:13px 0 22px;color:#66746b;font-size:12px;line-height:1.7}.demo-login-form{display:grid;gap:8px}.demo-login-form label{margin-top:8px;color:#33443a;font-size:10px;font-weight:700}.demo-login-form input{width:100%;height:42px;padding:0 12px;border:1px solid #d6dfd8;border-radius:6px;background:#fff;color:#172b24;font:inherit;font-size:12px}.demo-login-form input:focus{outline:2px solid var(--demo-soft);border-color:var(--demo-accent)}.demo-primary,.demo-secondary{min-height:42px;padding:0 14px;border-radius:6px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}.demo-primary{display:flex;justify-content:center;align-items:center;gap:9px;margin-top:11px;border:0;background:var(--demo-accent);color:#fff}.demo-primary:hover:not(:disabled){filter:brightness(.9)}.demo-primary:disabled{opacity:.65;cursor:wait}.demo-secondary{border:1px solid #d3ddd5;background:#fff;color:#33443a}.demo-secondary:hover{background:#f5f8f5}.demo-full{width:100%;margin-top:10px}.demo-login-foot{margin:16px 0 0!important;font-size:10px!important}.demo-error,.demo-notice{padding:11px 12px;border-radius:6px;font-size:11px;line-height:1.5}.demo-error{border:1px solid #f0c8c2;background:#fff1ef;color:#9d332b}.demo-notice{border:1px solid #cfe3d5;background:#eff8f1;color:#236344}.demo-device-setup{margin-top:7px}.demo-device-setup a{color:var(--demo-accent);font-weight:700}.demo-pending{display:flex;align-items:center;gap:11px;margin:22px 0 16px;padding:14px;border:1px solid #cfe3d5;border-radius:7px;background:#f2f8f3}.demo-pending>span:last-child{display:grid;gap:4px}.demo-pending strong{color:#254536;font-size:11px}.demo-pending small{color:#718077;font-size:10px}.demo-spinner{width:18px;height:18px;border:2px solid #c6ddd0;border-top-color:var(--demo-accent);border-radius:50%;animation:demo-spin .8s linear infinite}@@keyframes demo-spin{to{transform:rotate(360deg)}}.demo-link-button{width:100%;padding:9px;border:0;background:none;color:var(--demo-accent);font:inherit;font-size:10px;font-weight:700;cursor:pointer}.demo-link-button:disabled{opacity:.6;cursor:wait}.demo-workspace{max-width:1000px;margin:44px auto 0}.demo-workspace-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}.demo-workspace-heading h1{margin-top:7px}.demo-workspace-heading p{margin:5px 0 0;color:var(--demo-muted);font-size:11px}.demo-authorized-banner{display:flex;align-items:center;gap:11px;padding:14px 16px;border:1px solid #cce2d2;border-radius:8px;background:#edf7ef}.demo-authorized-check{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:#d8eddd;color:#167255;font-size:15px;font-weight:800}.demo-authorized-banner>span:nth-child(2){display:grid;gap:3px;flex:1}.demo-authorized-banner strong{font-size:11px;color:#254536}.demo-authorized-banner small{font-size:10px;color:#6e8174}.demo-authorized-banner>b{color:#237452;font-size:8px;letter-spacing:1px}.demo-sample-note{margin:16px 0 9px;color:#77867c;font-size:9px}.demo-footer{max-width:1000px;margin:24px auto 0;color:#91a097;font-size:9px;text-align:center}@@media(max-width:700px){.demo-app-shell{padding:0 15px 22px}.demo-app-header{height:64px}.demo-auth-card{margin-top:28px;padding:27px 22px}.demo-workspace{margin-top:26px}.demo-authorized-banner{align-items:flex-start}.demo-authorized-banner>b{padding-top:4px}}
+</style>
+
+@code {
+    [Parameter, EditorRequired] public Guid ApplicationId { get; set; }
+    [Parameter, EditorRequired] public string ApplicationName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string IconPath { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Initials { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Accent { get; set; } = "#155c47";
+    [Parameter, EditorRequired] public string AccentSoft { get; set; } = "#e7f2eb";
+    [Parameter, EditorRequired] public string SectionLabel { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string WorkspaceTitle { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string LoginHeading { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string LoginDescription { get; set; } = string.Empty;
+    [Parameter] public string LockMark { get; set; } = "✓";
+    [Parameter] public RenderFragment<string>? AuthorizedContent { get; set; }
+
+    private string ThemeStyle => $"--demo-accent:{Accent};--demo-soft:{AccentSoft}";
+    private string Username = string.Empty;
+    private string Password = string.Empty;
+    private string SignedInAs = string.Empty;
+    private string Error = string.Empty;
+    private string Notice = string.Empty;
+    private string? SessionToken;
+    private bool Busy;
+    private bool MfaPending;
+    private bool Unlocked;
+    private CancellationTokenSource? PollCancellation;
+    private string MobileUrl => Configuration["Mobile:PublicUrl"] ?? "https://safepassage-mobile.vercel.app/";
+    private bool NeedsDeviceSetup => Error.Contains("No active mobile device", StringComparison.OrdinalIgnoreCase);
+
+    private async Task SignInAsync()
+    {
+        if (Busy) return;
+        Busy = true; Error = string.Empty; Notice = string.Empty;
+        try
+        {
+            var result = await Api.LoginAsync(Username.Trim(), Password);
+            if (result.MfaRequired)
+            {
+                SessionToken = result.SessionToken;
+                if (string.IsNullOrWhiteSpace(SessionToken)) throw new InvalidOperationException("Safe Passage did not return an approval session.");
+                MfaPending = true;
+                StartPolling();
+                return;
+            }
+            await VerifyAccessAsync();
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; }
+    }
+
+    private void StartPolling()
+    {
+        PollCancellation?.Cancel();
+        PollCancellation?.Dispose();
+        PollCancellation = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        _ = PollForApprovalAsync(PollCancellation.Token);
+    }
+
+    private async Task PollForApprovalAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && MfaPending)
+        {
+            try
+            {
+                if (await Api.CompleteMfaAsync(SessionToken!, cancellationToken))
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        MfaPending = false;
+                        await VerifyAccessAsync();
+                        StateHasChanged();
+                    });
+                    return;
+                }
+                await Task.Delay(1500, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (Exception exception)
+            {
+                await InvokeAsync(() =>
+                {
+                    MfaPending = false;
+                    SessionToken = null;
+                    Error = exception.Message;
+                    StateHasChanged();
+                });
+                return;
+            }
+        }
+    }
+
+    private async Task VerifyAccessAsync()
+    {
+        if (Api.IsAdministrator)
+        {
+            Api.SignOut();
+            Error = "Use a user account to sign in to this demo. Administrators should use the admin login.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(Api.AccessToken))
+        {
+            Error = "Safe Passage did not issue an access token. Sign in again.";
+            return;
+        }
+
+        var decision = await Api.VerifyApplicationAccessAsync(ApplicationId);
+        if (!decision.Allowed)
+        {
+            Api.SignOut();
+            Error = decision.Reason switch
+            {
+                "account_inactive" => "Your Safe Passage account is inactive.",
+                "application_not_found" => $"{ApplicationName} is not registered in Safe Passage. Contact the project administrator.",
+                "access_not_assigned" => $"You are not assigned to {ApplicationName} yet. Request access from Browse Applications in Safe Passage and ask an administrator to approve it.",
+                "trusted_device_required" => "A trusted mobile device is required to access this demo.",
+                "device_posture_noncompliant" => "Your trusted device does not meet the current security policy.",
+                _ => $"Safe Passage denied access ({decision.Reason})."
+            };
+            return;
+        }
+
+        SignedInAs = Api.CurrentUsername ?? Username.Trim();
+        Error = string.Empty;
+        MfaPending = false;
+        Unlocked = true;
+    }
+
+    private async Task ResendApprovalAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SessionToken) || Busy) return;
+        Busy = true; Error = string.Empty; Notice = string.Empty;
+        try { await Api.ResendMfaApprovalAsync(SessionToken); Notice = "Approval request resent to your trusted mobile device."; }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Busy = false; }
+    }
+
+    private void CancelMfa()
+    {
+        PollCancellation?.Cancel();
+        Api.SignOut();
+        SessionToken = null; MfaPending = false; Password = string.Empty; Error = string.Empty; Notice = string.Empty;
+    }
+
+    private void SignOut()
+    {
+        PollCancellation?.Cancel();
+        Api.SignOut();
+        SessionToken = null; MfaPending = false; Unlocked = false; Username = string.Empty; Password = string.Empty; SignedInAs = string.Empty; Error = string.Empty; Notice = string.Empty;
+    }
+
+    public void Dispose()
+    {
+        PollCancellation?.Cancel();
+        PollCancellation?.Dispose();
+    }
+}
