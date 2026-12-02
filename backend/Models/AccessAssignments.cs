@@ -23,3 +23,11 @@ public sealed class ApplicationGroupAccess
     public Guid GroupId { get; set; }
     public Group Group { get; set; } = null!;
 }
+
+public sealed class ApplicationOrganizationAccess
+{
+    public Guid ApplicationId { get; set; }
+    public Application Application { get; set; } = null!;
+    public Guid OrganizationId { get; set; }
+    public Organization Organization { get; set; } = null!;
+}

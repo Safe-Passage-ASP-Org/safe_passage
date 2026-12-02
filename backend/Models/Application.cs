@@ -19,5 +19,6 @@ public sealed class Application
 
     public ICollection<ApplicationGroupAccess> GroupAccess { get; set; } = new List<ApplicationGroupAccess>();
     public ICollection<ApplicationUserAccess> UserAccess { get; set; } = new List<ApplicationUserAccess>();
+    public ICollection<ApplicationOrganizationAccess> OrganizationAccess { get; set; } = new List<ApplicationOrganizationAccess>();
     public ICollection<ApplicationAccessRequest> AccessRequests { get; set; } = new List<ApplicationAccessRequest>();
 }

@@ -21,11 +21,17 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
         var groupIds = dbContext.UserGroups
             .Where(membership => membership.UserId == userId)
             .Select(membership => membership.GroupId);
+        var organizationIds = dbContext.OrganizationMemberships
+            .Where(membership => membership.UserId == userId
+                && membership.Status == OrganizationMembershipStatus.Active
+                && membership.Organization.IsActive)
+            .Select(membership => membership.OrganizationId);
         var applications = await dbContext.Applications
             .AsNoTracking()
             .Where(application =>
                 application.UserAccess.Any(access => access.UserId == userId)
-                || application.GroupAccess.Any(access => groupIds.Contains(access.GroupId)))
+                || application.GroupAccess.Any(access => groupIds.Contains(access.GroupId))
+                || application.OrganizationAccess.Any(access => organizationIds.Contains(access.OrganizationId)))
             .OrderBy(application => application.Name)
             .Select(application => new AccessibleApplication(
                 application.Id,
@@ -52,7 +58,14 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
             .Where(access => access.UserId == userId).Select(access => access.ApplicationId).ToListAsync(cancellationToken);
         var groupAccess = await dbContext.ApplicationGroupAccesses.AsNoTracking()
             .Where(access => groupIds.Contains(access.GroupId)).Select(access => access.ApplicationId).ToListAsync(cancellationToken);
-        var assignedIds = directAccess.Concat(groupAccess).ToHashSet();
+        var organizationIds = dbContext.OrganizationMemberships
+            .Where(membership => membership.UserId == userId
+                && membership.Status == OrganizationMembershipStatus.Active
+                && membership.Organization.IsActive)
+            .Select(membership => membership.OrganizationId);
+        var organizationAccess = await dbContext.ApplicationOrganizationAccesses.AsNoTracking()
+            .Where(access => organizationIds.Contains(access.OrganizationId)).Select(access => access.ApplicationId).ToListAsync(cancellationToken);
+        var assignedIds = directAccess.Concat(groupAccess).Concat(organizationAccess).ToHashSet();
         var recentRequests = await dbContext.ApplicationAccessRequests.AsNoTracking()
             .Where(request => request.UserId == userId)
             .OrderByDescending(request => request.RequestedAt)
@@ -118,7 +131,12 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
         var alreadyAssigned = await dbContext.ApplicationUserAccesses.AnyAsync(
                 access => access.ApplicationId == applicationId && access.UserId == userId, cancellationToken)
             || await dbContext.ApplicationGroupAccesses.AnyAsync(
-                access => access.ApplicationId == applicationId && groupIds.Contains(access.GroupId), cancellationToken);
+                access => access.ApplicationId == applicationId && groupIds.Contains(access.GroupId), cancellationToken)
+            || await dbContext.ApplicationOrganizationAccesses.AnyAsync(access => access.ApplicationId == applicationId
+                && dbContext.OrganizationMemberships.Any(membership => membership.OrganizationId == access.OrganizationId
+                    && membership.UserId == userId
+                    && membership.Status == OrganizationMembershipStatus.Active
+                    && membership.Organization.IsActive), cancellationToken);
         if (alreadyAssigned)
             return Conflict(new { message = "You already have access to this application." });
         if (await dbContext.ApplicationAccessRequests.AnyAsync(

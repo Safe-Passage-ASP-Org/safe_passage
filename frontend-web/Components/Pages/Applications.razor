@@ -37,7 +37,7 @@ else
                 <p class="app-launch-preview">Launch URL: <a href="@app.LaunchUrl" target="_blank" rel="noopener noreferrer">@app.LaunchUrl ↗</a></p>
             }
             <p class="app-catalog-state">@(app.IsPublished ? (app.AllowAccessRequests ? "Published · users may request access" : "Published · users can browse, admin assignment required") : "Hidden from user catalog")</p>
-            <div class="app-access-summary"><div><strong>@app.UserAccessCount</strong><span>users</span></div><div><strong>@app.GroupAccessCount</strong><span>groups</span></div></div>
+            <div class="app-access-summary"><div><strong>@app.UserAccessCount</strong><span>users</span></div><div><strong>@app.GroupAccessCount</strong><span>groups</span></div><div><strong>@app.OrganizationAccessCount</strong><span>organizations</span></div></div>
             <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button><button @onclick="() => OpenAccessAsync(app)" disabled="@Saving">Manage access →</button></div></article>
     }
     </div>
@@ -68,7 +68,7 @@ else
 @if (AccessApp is not null)
 {
     <div class="apps-backdrop" @onclick="CloseModals"><section class="apps-modal" role="dialog" aria-modal="true" aria-labelledby="access-title" @onclick:stopPropagation="true">
-        <header><div><small>ACCESS CONTROL</small><h2 id="access-title">@AccessApp.Name</h2><p>Select users and groups allowed to access this application.</p></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
+        <header><div><small>ACCESS CONTROL</small><h2 id="access-title">@AccessApp.Name</h2><p>Select users, groups, and organizations allowed to access this application.</p></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
         @if (LoadingAccess) { <p class="apps-state">Loading assignments…</p> }
         else
         {
@@ -79,6 +79,11 @@ else
             <div class="assignment-section"><h3>Groups</h3>
             <p class="assignment-help">Members inherit access while their group is assigned. Removing the group revokes that inherited access; direct or other group assignments remain.</p>
             @foreach (var group in DirectoryGroups) { <label class="assignment-row"><span>@group.Name <small>@group.MemberCount members</small></span><input type="checkbox" checked="@SelectedGroups.Contains(group.Id)" @onchange="args => Toggle(args, SelectedGroups, group.Id)" /></label> }
+            </div>
+            <div class="assignment-section"><h3>Organizations</h3>
+            <p class="assignment-help">Active members of an assigned, active organization inherit application access.</p>
+            @if (DirectoryOrganizations.Count == 0) { <p class="apps-state">No organizations available.</p> }
+            @foreach (var organization in DirectoryOrganizations.Where(organization => organization.IsActive)) { <label class="assignment-row"><span>@organization.Name <small>@organization.ActiveMemberCount active members</small></span><input type="checkbox" checked="@SelectedOrganizations.Contains(organization.Id)" @onchange="args => Toggle(args, SelectedOrganizations, organization.Id)" /></label> }
             </div>
             @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="apps-alert" role="alert">@FormError</div> }
             <footer><button class="apps-cancel" @onclick="CloseModals" disabled="@Saving">Cancel</button><button class="apps-primary" @onclick="SaveAccessAsync" disabled="@Saving">@(Saving ? "Saving…" : "Save access")</button></footer>
@@ -105,8 +110,10 @@ else
     private readonly HashSet<Guid> ReviewingSites = [];
     private List<AdminUser> DirectoryUsers = [];
     private List<AdminGroup> DirectoryGroups = [];
+    private List<OrganizationSummary> DirectoryOrganizations = [];
     private HashSet<Guid> SelectedUsers = [];
     private HashSet<Guid> SelectedGroups = [];
+    private HashSet<Guid> SelectedOrganizations = [];
     private AdminApplication? Editing, AccessApp;
     private AdminApplicationForm Draft = new();
     private bool Loading = true, LoadingAccess, Saving, EditModal;
@@ -156,7 +163,7 @@ else
         finally { Saving = false; }
     }
     private async Task DeleteAppAsync() { if (Editing is null) return; Saving = true; FormError = ""; try { await Api.DeleteApplicationAsync(Editing.Id); EditModal = false; Editing = null; Notice = "Application deleted."; await LoadAsync(); } catch (Exception ex) { FormError = ex.Message; } finally { Saving = false; } }
-    private async Task OpenAccessAsync(AdminApplication app) { AccessApp = app; SelectedUsers.Clear(); SelectedGroups.Clear(); FormError = ""; LoadingAccess = true; try { DirectoryUsers = await Api.GetUsersAsync(); DirectoryGroups = await Api.GetGroupsAsync(); var access = await Api.GetApplicationAccessAsync(app.Id); SelectedUsers = access.UserIds.ToHashSet(); SelectedGroups = access.GroupIds.ToHashSet(); } catch (Exception ex) { FormError = ex.Message; } finally { LoadingAccess = false; } }
+    private async Task OpenAccessAsync(AdminApplication app) { AccessApp = app; SelectedUsers.Clear(); SelectedGroups.Clear(); SelectedOrganizations.Clear(); FormError = ""; LoadingAccess = true; try { DirectoryUsers = await Api.GetUsersAsync(); DirectoryGroups = await Api.GetGroupsAsync(); DirectoryOrganizations = await Api.GetOrganizationsAsync(); var access = await Api.GetApplicationAccessAsync(app.Id); SelectedUsers = access.UserIds.ToHashSet(); SelectedGroups = access.GroupIds.ToHashSet(); SelectedOrganizations = access.OrganizationIds.ToHashSet(); } catch (Exception ex) { FormError = ex.Message; } finally { LoadingAccess = false; } }
     private static void Toggle(ChangeEventArgs args, HashSet<Guid> set, Guid id) { if (args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase)) set.Add(id); else set.Remove(id); }
-    private async Task SaveAccessAsync() { if (AccessApp is null) return; Saving = true; FormError = ""; try { await Api.SaveApplicationAccessAsync(AccessApp.Id, new(SelectedUsers.ToList(), SelectedGroups.ToList())); AccessApp = null; Notice = "Application access assignments saved."; await LoadAsync(); } catch (Exception ex) { FormError = ex.Message; } finally { Saving = false; } }
+    private async Task SaveAccessAsync() { if (AccessApp is null) return; Saving = true; FormError = ""; try { await Api.SaveApplicationAccessAsync(AccessApp.Id, new(SelectedUsers.ToList(), SelectedGroups.ToList(), SelectedOrganizations.ToList())); AccessApp = null; Notice = "Application access assignments saved."; await LoadAsync(); } catch (Exception ex) { FormError = ex.Message; } finally { Saving = false; } }
 }

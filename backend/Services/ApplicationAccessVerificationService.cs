@@ -50,8 +50,17 @@ public sealed class ApplicationAccessVerificationService(
                 && dbContext.UserGroups.Any(membership =>
                     membership.UserId == userId && membership.GroupId == access.GroupId),
                 cancellationToken);
+        var hasOrganizationAssignment = await dbContext.ApplicationOrganizationAccesses
+            .AnyAsync(access => access.ApplicationId == applicationId
+                && dbContext.Organizations.Any(organization => organization.Id == access.OrganizationId
+                    && organization.IsActive
+                    && dbContext.OrganizationMemberships.Any(membership =>
+                        membership.OrganizationId == organization.Id
+                        && membership.UserId == userId
+                        && membership.Status == OrganizationMembershipStatus.Active)),
+                cancellationToken);
 
-        if (!hasDirectAssignment && !hasGroupAssignment)
+        if (!hasDirectAssignment && !hasGroupAssignment && !hasOrganizationAssignment)
             return await DenyAsync(applicationId, userId, "access_not_assigned", cancellationToken);
 
         var policy = await policyEvaluator.EvaluateAsync(cancellationToken);

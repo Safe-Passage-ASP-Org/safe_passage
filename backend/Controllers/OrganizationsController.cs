@@ -147,6 +147,30 @@ public sealed class OrganizationsController(
         return Ok(user);
     }
 
+    [HttpGet("user-suggestions")]
+    [Authorize(Roles = AdminRoles)]
+    public async Task<ActionResult<IReadOnlyList<OrganizationUserLookupResponse>>> SuggestInitialOwners(
+        [FromQuery] string? query,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out _))
+            return Unauthorized();
+        if (!IsPlatformAdmin())
+            return Forbid();
+        if (!TryNormalizeSuggestionQuery(query, out var normalizedQuery))
+            return Ok(Array.Empty<OrganizationUserLookupResponse>());
+
+        var suggestions = await FindUserSuggestionsAsync(normalizedQuery, excludePlatformAdmins: false, cancellationToken);
+        var eligible = new List<OrganizationUserLookupResponse>(suggestions.Count);
+        foreach (var suggestion in suggestions)
+        {
+            if (await HasOrganizationEntitlementAsync(suggestion.UserId, cancellationToken))
+                eligible.Add(suggestion);
+            if (eligible.Count == 8) break;
+        }
+        return Ok(eligible);
+    }
+
     [HttpPost("{organizationId:guid}/user-lookup")]
     public async Task<ActionResult<OrganizationUserLookupResponse>> LookupInvitee(
         Guid organizationId,
@@ -176,6 +200,41 @@ public sealed class OrganizationsController(
         if (!await HasOrganizationEntitlementAsync(user.UserId, cancellationToken))
             return ProRequired("Organization members must have an active Pro subscription.");
         return Ok(user);
+    }
+
+    [HttpGet("{organizationId:guid}/user-suggestions")]
+    public async Task<ActionResult<IReadOnlyList<OrganizationUserLookupResponse>>> SuggestInvitees(
+        Guid organizationId,
+        [FromQuery] string? query,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var actorId))
+            return Unauthorized();
+        if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
+            return ProRequired();
+        if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
+            return NotFound();
+
+        var membership = await FindActiveMembershipAsync(organizationId, actorId, cancellationToken);
+        if (!IsPlatformAdmin()
+            && membership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
+            return Forbid();
+        if (!TryNormalizeSuggestionQuery(query, out var normalizedQuery))
+            return Ok(Array.Empty<OrganizationUserLookupResponse>());
+
+        var suggestions = await FindUserSuggestionsAsync(
+            normalizedQuery,
+            excludePlatformAdmins: true,
+            cancellationToken,
+            organizationId);
+        var eligible = new List<OrganizationUserLookupResponse>(suggestions.Count);
+        foreach (var suggestion in suggestions)
+        {
+            if (await HasOrganizationEntitlementAsync(suggestion.UserId, cancellationToken))
+                eligible.Add(suggestion);
+            if (eligible.Count == 8) break;
+        }
+        return Ok(eligible);
     }
 
     [HttpPost]
@@ -575,6 +634,39 @@ public sealed class OrganizationsController(
             > 1 => (null, true),
             _ => (null, false)
         };
+    }
+
+    private async Task<List<OrganizationUserLookupResponse>> FindUserSuggestionsAsync(
+        string query,
+        bool excludePlatformAdmins,
+        CancellationToken cancellationToken,
+        Guid? organizationId = null)
+    {
+        var users = await dbContext.Users.AsNoTracking()
+            .Where(user => user.IsActive
+                && (!excludePlatformAdmins
+                    || (user.Role.ToUpper() != "ADMIN"
+                        && user.Role.ToUpper() != "ADMINISTRATOR"
+                        && user.Role.ToUpper() != "SUPER ADMIN"))
+                && (!organizationId.HasValue || !dbContext.OrganizationMemberships.Any(membership =>
+                    membership.OrganizationId == organizationId.Value
+                    && membership.UserId == user.Id
+                    && (membership.Status == OrganizationMembershipStatus.Active
+                        || membership.Status == OrganizationMembershipStatus.Invited)))
+                && (user.Username.ToLower().StartsWith(query)
+                    || user.Email.ToLower().StartsWith(query)))
+            .OrderBy(user => user.Username)
+            .Select(user => new OrganizationUserLookupResponse(user.Id, user.Username, user.Email, user.FullName))
+            .Take(30)
+            .ToListAsync(cancellationToken);
+
+        return users;
+    }
+
+    private static bool TryNormalizeSuggestionQuery(string? value, out string query)
+    {
+        query = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        return query.Length is >= 2 and <= 320;
     }
 
     private static bool TryNormalizeUserIdentifier(string? value, out string identifier)

@@ -1,4 +1,5 @@
 @page "/organizations/{OrganizationId:guid}"
+@implements IDisposable
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
 @inject NavigationManager Navigation
@@ -65,7 +66,24 @@ else if (Organization is not null)
             <div><h2>Invite a member</h2><p>Invited users must accept before they can access this organization.</p></div>
             <form @onsubmit="InviteAsync" @onsubmit:preventDefault>
                 <label>Username or email
-                    <input @bind="InviteIdentifier" @bind:event="oninput" maxlength="320" placeholder="Username or email address" required />
+                    <span class="org-autocomplete">
+                        <input @bind="InviteIdentifier" @bind:event="oninput" @bind:after="InviteSearchChangedAsync" maxlength="320" placeholder="Username or email address" required autocomplete="off" />
+                        @if (InviteSuggestions.Count > 0)
+                        {
+                            <div class="org-suggestions" role="listbox" aria-label="Suggested organization members">
+                                @foreach (var suggestion in InviteSuggestions)
+                                {
+                                    <button type="button" role="option" @onclick="() => SelectInviteSuggestion(suggestion)">
+                                        <strong>@(suggestion.FullName ?? suggestion.Username)</strong><small>@suggestion.Username · @suggestion.Email</small>
+                                    </button>
+                                }
+                            </div>
+                        }
+                        else if (InviteSearchAttempted && !LookingUpInvitee)
+                        {
+                            <div class="org-suggestions-empty" role="status">No eligible members found.</div>
+                        }
+                    </span>
                 </label>
                 <button type="button" class="org-detail-secondary" @onclick="ResolveInviteeAsync" disabled="@(Busy || LookingUpInvitee)">@(LookingUpInvitee ? "Finding account…" : "Find account")</button>
                 @if (SelectedInvitee is not null)
@@ -158,6 +176,7 @@ else if (Organization is not null)
 }
 
 <style>
+    .org-autocomplete{position:relative;display:block}.org-suggestions,.org-suggestions-empty{position:absolute;top:calc(100% + 3px);left:0;right:0;z-index:20;max-height:240px;overflow:auto;border:1px solid var(--sp-topbar-border);border-radius:6px;background:var(--sp-bg-card);box-shadow:0 8px 24px #0f172a20}.org-suggestions button{display:grid;width:100%;gap:3px;padding:9px 11px;border:0;border-bottom:1px solid var(--sp-topbar-border);background:transparent;color:var(--sp-text-primary);text-align:left;cursor:pointer}.org-suggestions button:last-child{border-bottom:0}.org-suggestions button:hover,.org-suggestions button:focus{background:var(--sp-bg-hover,#f1f5f9)}.org-suggestions strong{font-size:12px}.org-suggestions small{color:var(--sp-text-secondary);font-size:10px;font-weight:400}.org-suggestions-empty{padding:10px;color:var(--sp-text-secondary);font-size:11px;font-weight:400}
     .org-detail-back{margin:0 0 15px;font-size:12px}.org-detail-back a{color:#087f75;text-decoration:none}.org-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}.org-detail-kicker{margin-bottom:7px;color:#087f75;font-size:10px;font-weight:750;letter-spacing:.6px}.org-detail-header .sp-page-title{margin:0}.org-detail-header .sp-page-subtitle{margin-top:7px}.org-detail-actions{display:flex;gap:8px}.org-detail-primary,.org-detail-secondary,.org-detail-danger{border:0;border-radius:5px;padding:9px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-detail-primary{background:#087f75;color:white}.org-detail-secondary{background:#f1f5f9;color:#334155}.org-detail-danger{background:#fff0ef;color:#a3332a}.org-detail-primary:disabled,.org-detail-secondary:disabled,.org-detail-danger:disabled{opacity:.55;cursor:wait}.org-detail-alert,.org-detail-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-detail-alert{background:#fcecea;color:#9d332b}.org-detail-alert a{display:block;margin-top:5px;color:inherit}.org-detail-notice{background:#edf7f2;color:#087f5b}.org-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 15px;margin-bottom:14px;border:1px solid #f2c4be;border-radius:7px;background:#fff8f7;color:#73322d;font-size:12px}.org-overview{display:flex;gap:0;margin-bottom:16px;padding:0}.org-overview>div{display:grid;gap:5px;flex:1;padding:16px 18px;border-right:1px solid #e8edef}.org-overview>div:last-child{border:0}.org-overview span{color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.45px}.org-overview strong{color:var(--sp-text-primary);font-size:14px}.org-invite-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 18px;margin-bottom:15px}.org-invite-card h2,.org-members-heading h2{margin:0 0 5px;color:var(--sp-text-primary);font-size:15px}.org-invite-card p,.org-members-heading p{margin:0;color:#64748b;font-size:11px}.org-invite-card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}.org-invite-card label{display:grid;gap:5px;color:#52616b;font-size:10px;font-weight:650}.org-invite-card input,.org-invite-card select{min-width:180px;max-width:260px;padding:8px 9px;border:1px solid var(--sp-topbar-border);border-radius:5px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:12px}.org-invite-card .org-detail-help{align-self:center;color:#64748b;font-size:10px}.org-members-card{overflow:hidden}.org-members-heading{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #e9eef0}.org-members-heading>span{color:#64748b;font-size:11px}.org-member-scroll{overflow:auto}.org-member-table{width:100%;border-collapse:collapse;min-width:650px}.org-member-table th{text-align:left;background:#f8fafb;color:#64748b;text-transform:uppercase;font-size:10px;letter-spacing:.45px;padding:11px 15px}.org-member-table td{padding:12px 15px;border-top:1px solid #edf0f2;color:var(--sp-text-primary);font-size:12px}.org-member-table td:first-child{display:grid;gap:3px}.org-member-table td small{color:#64748b;font-size:10px}.org-member-table select{padding:6px;border:1px solid var(--sp-topbar-border);border-radius:4px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:11px}.org-member-status{color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-member-status.pending{color:#8a5b00}.org-member-actions{white-space:nowrap}.org-member-actions button{margin-right:7px;border:0;background:none;color:#087f75;font:inherit;font-size:11px;font-weight:650;cursor:pointer}.org-member-actions button.danger{color:#a3332a}.org-member-actions button:disabled{opacity:.5}.org-detail-state{padding:22px;color:#64748b;font-size:13px}.org-leave-row{display:flex;justify-content:flex-end;padding-top:14px}.org-detail-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a80}.org-detail-modal{width:min(100%,460px);max-height:90vh;overflow:auto;border-radius:9px;padding:23px;background:var(--sp-bg-card);color:var(--sp-text-primary);box-shadow:0 20px 60px #0f172a40}.org-detail-modal header{display:flex;justify-content:space-between;margin-bottom:18px}.org-detail-modal header small{color:#087f75;font-size:10px;font-weight:700}.org-detail-modal h2{margin:5px 0;font-size:20px}.org-detail-modal header button{border:0;background:none;color:#64748b;font-size:23px;cursor:pointer}.org-detail-modal form{display:grid;gap:13px}.org-detail-modal label{display:grid;gap:6px;color:#52616b;font-size:12px;font-weight:650}.org-detail-modal input,.org-detail-modal textarea{width:100%;padding:9px;border:1px solid var(--sp-topbar-border);border-radius:5px;background:var(--sp-bg-card);color:var(--sp-text-primary);font:inherit;font-size:13px}.org-detail-modal footer{display:flex;justify-content:flex-end;gap:8px}@@media(max-width:700px){.org-detail-header,.org-invite-card{display:grid}.org-detail-actions{flex-wrap:wrap}.org-invite-card form{align-items:stretch}.org-invite-card label,.org-invite-card input,.org-invite-card select{width:100%;max-width:none}.org-overview{display:grid;grid-template-columns:1fr 1fr}.org-overview>div{border-bottom:1px solid #e8edef}}
 </style>
 
@@ -171,6 +190,9 @@ else if (Organization is not null)
     private bool MembersLoading;
     private bool Busy;
     private bool LookingUpInvitee;
+    private bool InviteSearchAttempted;
+    private CancellationTokenSource? _inviteSearchCancellation;
+    private List<OrganizationUserLookup> InviteSuggestions = [];
     private bool EditOpen;
     private bool ConfirmArchive;
     private string Error = "";
@@ -188,6 +210,7 @@ else if (Organization is not null)
             _inviteIdentifier = value;
             SelectedInvitee = null;
             InviteLookupError = "";
+            InviteSearchAttempted = false;
         }
     }
     private OrganizationUserLookup? SelectedInvitee;
@@ -313,6 +336,52 @@ else if (Organization is not null)
         try { SelectedInvitee = await Api.LookupOrganizationInviteeAsync(Organization.Id, InviteIdentifier); }
         catch (Exception exception) { InviteLookupError = exception.Message; }
         finally { LookingUpInvitee = false; }
+    }
+
+    private async Task InviteSearchChangedAsync()
+    {
+        _inviteSearchCancellation?.Cancel();
+        _inviteSearchCancellation?.Dispose();
+        var cancellation = _inviteSearchCancellation = new CancellationTokenSource();
+        InviteSuggestions = [];
+        InviteSearchAttempted = InviteIdentifier.Trim().Length >= 2;
+        if (!InviteSearchAttempted)
+        {
+            LookingUpInvitee = false;
+            return;
+        }
+
+        LookingUpInvitee = true;
+        try
+        {
+            await Task.Delay(250, cancellation.Token);
+            var suggestions = await Api.SuggestOrganizationInviteesAsync(OrganizationId, InviteIdentifier.Trim(), cancellation.Token);
+            if (!cancellation.IsCancellationRequested) InviteSuggestions = suggestions;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (!cancellation.IsCancellationRequested) InviteLookupError = exception.Message;
+        }
+        finally
+        {
+            if (!cancellation.IsCancellationRequested) LookingUpInvitee = false;
+        }
+    }
+
+    private void SelectInviteSuggestion(OrganizationUserLookup user)
+    {
+        InviteIdentifier = user.Username;
+        SelectedInvitee = user;
+        InviteSuggestions = [];
+        InviteSearchAttempted = false;
+        InviteLookupError = "";
+    }
+
+    public void Dispose()
+    {
+        _inviteSearchCancellation?.Cancel();
+        _inviteSearchCancellation?.Dispose();
     }
 
     private async Task SaveRoleAsync(OrganizationMember member)
