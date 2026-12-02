@@ -50,6 +50,13 @@ public interface IActivationEmailSender
         string activationUrl,
         bool requiresPasswordSetup,
         CancellationToken cancellationToken);
+    Task SendPasswordResetEmailAsync(
+        string email,
+        string username,
+        string resetUrl,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken) =>
+        Task.FromException(new NotSupportedException("Password reset email is not supported by this sender."));
     Task SendAdminEmailChangeVerificationAsync(
         string email,
         string username,
@@ -79,6 +86,48 @@ public interface IActivationEmailSender
 public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
     : IActivationEmailSender, ISubscriptionExpirationEmailSender, IAdminOtpExpirationEmailSender
 {
+    public async Task SendPasswordResetEmailAsync(
+        string email,
+        string username,
+        string resetUrl,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (string.IsNullOrWhiteSpace(settings.Host)
+            || settings.Port is < 1 or > 65535
+            || string.IsNullOrWhiteSpace(settings.FromAddress))
+            throw new EmailDeliveryException("SMTP is not configured. Set Smtp:Host and Smtp:FromAddress, then retry.");
+        if (string.IsNullOrWhiteSpace(settings.Username) != string.IsNullOrWhiteSpace(settings.Password))
+            throw new EmailDeliveryException("Configure both Smtp:Username and Smtp:Password, or neither.");
+
+        try
+        {
+            using var message = new MailMessage
+            {
+                From = string.IsNullOrWhiteSpace(settings.FromName)
+                    ? new MailAddress(settings.FromAddress)
+                    : new MailAddress(settings.FromAddress, settings.FromName),
+                Subject = "Reset your Safe Passage password",
+                Body = $"Hello {username},\n\nUse this one-time link to reset your Safe Passage password:\n\n{resetUrl}\n\nThis link expires in {lifetimeMinutes} minutes. If you did not request a password reset, you can ignore this email.",
+                IsBodyHtml = false
+            };
+            message.To.Add(new MailAddress(email));
+            using var client = new SmtpClient(settings.Host, settings.Port)
+            {
+                EnableSsl = settings.EnableSsl,
+                Credentials = string.IsNullOrWhiteSpace(settings.Username)
+                    ? null
+                    : new NetworkCredential(settings.Username, settings.Password)
+            };
+            await client.SendMailAsync(message, cancellationToken);
+        }
+        catch (Exception ex) when (ex is SmtpException or FormatException)
+        {
+            throw new EmailDeliveryException("Could not send the password reset email. Check the SMTP settings and try again.", ex);
+        }
+    }
+
     public async Task SendActivationEmailAsync(
         string email,
         string username,

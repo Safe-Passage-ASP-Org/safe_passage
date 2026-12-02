@@ -240,6 +240,11 @@ namespace SafePassage.Api.Data.Migrations
                     b.Property<bool>("RequiresPasswordSetup")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsPasswordReset")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
