@@ -178,6 +178,17 @@ public sealed class ApplicationDbContext(
             return true;
         }
 
+        if (action.Contains("new device registered"))
+        {
+            category = "Security";
+            title = "New device registered";
+            message = string.IsNullOrWhiteSpace(activity.Reason)
+                ? $"A new device ({activity.Resource}) was registered to your account. Was this you? If not, disable it in My Devices and change your password."
+                : activity.Reason;
+            href = "/devices";
+            return true;
+        }
+
         if (action.Contains("device trusted") || action.Contains("device revoked")
             || action.Contains("device registered") || action.Contains("first device enrollment")
             || action.Contains("device posture updated") || action.Contains("device signing key enrolled")

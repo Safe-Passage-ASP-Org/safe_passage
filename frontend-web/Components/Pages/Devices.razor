@@ -6,7 +6,7 @@
 
 <PageTitle>@(Api.IsAdministrator ? "Devices" : "My Devices") – Safe Passage</PageTitle>
 
-<div class="sp-page-header"><h1 class="sp-page-title">@(Api.IsAdministrator ? "Devices" : "My Devices")</h1><p class="sp-page-subtitle">@(Api.IsAdministrator ? "Review device enrollment and manage trust for registered devices." : "View the devices registered to your account.")</p></div>
+<div class="sp-page-header"><h1 class="sp-page-title">@(Api.IsAdministrator ? "Devices" : "My Devices")</h1><p class="sp-page-subtitle">@(Api.IsAdministrator ? "Review device enrollment and manage trust for registered devices." : "View or disable devices registered to your account.")</p></div>
 
 @if (!Api.IsAdministrator && Entitlements is { IsPro: false, MaxTrustedDevices: { } deviceLimit })
 {
@@ -41,7 +41,7 @@
     else
     {
         <div class="device-scroll"><table class="device-table">
-            <thead><tr><th>Device name</th>@if (Api.IsAdministrator) { <th>Assigned user</th> }<th>Operating system</th><th>Posture</th><th>Device status</th><th>Trust</th>@if (Api.IsAdministrator) { <th>Actions</th> }</tr></thead>
+            <thead><tr><th>Device name</th>@if (Api.IsAdministrator) { <th>Assigned user</th> }<th>Operating system</th><th>Posture</th><th>Device status</th><th>Trust</th><th>Actions</th></tr></thead>
             <tbody>
                 @foreach (var device in SortedDevices)
                 {
@@ -52,6 +52,7 @@
                         <td><span class="device-pill @StatusClass(device.Status)">@FormatStatus(device.Status)</span></td>
                         <td><span class="trust-pill @(device.TrustStatus == "TRUSTED" ? "" : "untrusted")"><i></i>@FormatStatus(device.TrustStatus)</span></td>
                         @if (Api.IsAdministrator) { <td><div class="device-actions"><button @onclick="() => TrustAsync(device)" disabled="@(Busy || device.Status == "DISABLED" || device.TrustStatus == "TRUSTED")">@(device.HasPendingSigningKey ? "Approve key" : "Trust")</button><button class="disable" @onclick="() => RevokeAsync(device)" disabled="@(Busy || device.Status == "DISABLED")">Disable</button><button class="details" @onclick="() => SelectedDevice = device">Details</button></div></td> }
+                        else { <td><div class="device-actions"><button class="disable" @onclick="() => RevokeAsync(device)" disabled="@(Busy || device.Status == "DISABLED")">Disable</button></div></td> }
                     </tr>
                 }
             </tbody>

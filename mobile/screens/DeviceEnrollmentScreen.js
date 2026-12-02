@@ -11,7 +11,7 @@ export default function DeviceEnrollmentScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [recoveryPending, setRecoveryPending] = useState(false);
+  const [setupResult, setSetupResult] = useState(null);
 
   const enroll = async () => {
     if (!username.trim() || !password) { setError('Enter your username and password.'); return; }
@@ -45,7 +45,7 @@ export default function DeviceEnrollmentScreen({ navigation }) {
           body: JSON.stringify(payload),
         });
         if (pendingResponse.ok) {
-          setRecoveryPending(true);
+          setSetupResult('registered');
           setPassword('');
           return;
         }
@@ -62,7 +62,7 @@ export default function DeviceEnrollmentScreen({ navigation }) {
         });
         const recoveryData = await recoveryResponse.json().catch(() => ({}));
         if (!recoveryResponse.ok) throw new Error(recoveryData.detail ?? recoveryData.title ?? 'Could not submit the device recovery request.');
-        setRecoveryPending(true);
+        setSetupResult('recovery-pending');
         setPassword('');
         return;
       }
@@ -81,16 +81,20 @@ export default function DeviceEnrollmentScreen({ navigation }) {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.card}>
-        {recoveryPending ? <Text style={styles.title}>Approval requested</Text> : <Text style={styles.title}>Set up this phone</Text>}
-        {recoveryPending ? (
+        {setupResult ? <Text style={styles.title}>{setupResult === 'registered' ? 'Device registered' : 'Approval requested'}</Text> : <Text style={styles.title}>Set up this phone</Text>}
+        {setupResult ? (
           <>
-            <Text style={styles.description}>Your request has been sent to an administrator. Once approved, return to Login and sign in again.</Text>
+            <Text style={styles.description}>
+              {setupResult === 'registered'
+                ? 'This phone is now trusted. Return to sign in to complete login. A security alert was added to your web Notifications and mobile Activity. If this was not you, disable the device in My Devices and change your password.'
+                : 'Your signing-key recovery request has been sent to an administrator. Once approved, return to Login and sign in again.'}
+            </Text>
             <TouchableOpacity style={styles.button} onPress={() => navigation.replace('Login')}>
               <Text style={styles.buttonText}>Back to sign in</Text>
             </TouchableOpacity>
           </>
         ) : <>
-        <Text style={styles.description}>Sign in with your Safe Passage account to link this phone for MFA approvals. If you already have another phone linked or are reinstalling the app, an administrator will review your request.</Text>
+        <Text style={styles.description}>Sign in with your Safe Passage account to link this phone for MFA approvals. A new phone is trusted after your credentials and device security checks pass, and a security alert is sent to your account. Replacing a phone with an unrecognized signing key still requires administrator review.</Text>
         <Text style={styles.label}>Email or username</Text>
         <TextInput style={styles.input} autoCapitalize="none" autoCorrect={false} value={username} onChangeText={setUsername} editable={!busy} />
         <Text style={styles.label}>Password</Text>

@@ -77,13 +77,28 @@ public sealed class DeviceManagementService(
         if (!userIsActive)
             return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.UserUnavailable);
 
+        var deviceId = request.DeviceId.Trim();
+        var existingDevice = await dbContext.Devices.SingleOrDefaultAsync(
+            candidate => candidate.UserId == userId && candidate.DeviceId == deviceId,
+            cancellationToken);
+        var canCompletePendingRegistration = existingDevice is
+            {
+                Status: DeviceStatus.PendingApproval,
+                PendingSigningPublicKey: null
+            }
+            && string.Equals(existingDevice.SigningPublicKey, request.SigningPublicKey, StringComparison.Ordinal);
+        if (existingDevice is not null && !canCompletePendingRegistration)
+            return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.DuplicateDevice);
+
         if (subscriptionService is not null)
         {
             var entitlements = await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
             if (entitlements.MaxTrustedDevices is { } limit)
             {
                 var enrolledCount = await dbContext.Devices.CountAsync(
-                    device => device.UserId == userId && device.Status != DeviceStatus.Disabled,
+                    candidate => candidate.UserId == userId
+                        && candidate.Status != DeviceStatus.Disabled
+                        && candidate.DeviceId != deviceId,
                     cancellationToken);
                 if (enrolledCount >= limit)
                     return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.PlanLimitReached,
@@ -91,27 +106,22 @@ public sealed class DeviceManagementService(
             }
         }
 
-        var deviceExists = await dbContext.Devices.AnyAsync(
-            device => device.UserId == userId && device.DeviceId == request.DeviceId,
-            cancellationToken);
-        if (deviceExists)
-            return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.DuplicateDevice);
-
-        var deviceId = request.DeviceId.Trim();
-        var device = new Device
+        var device = existingDevice ?? new Device
         {
             Id = Guid.NewGuid(),
             DeviceId = deviceId,
-            DeviceName = request.DeviceName.Trim(),
-            DeviceType = request.DeviceType.Trim(),
-            OS = request.OS.Trim(),
             RegistrationDate = DateTimeOffset.UtcNow,
-            SigningPublicKey = request.SigningPublicKey,
-            ScreenLockEnabled = request.Posture?.ScreenLockEnabled,
-            IsRootedOrJailbroken = request.Posture?.IsRootedOrJailbroken,
-            PostureUpdatedAt = request.Posture is not null ? DateTimeOffset.UtcNow : null,
             UserId = userId
         };
+        device.DeviceId = deviceId;
+        device.DeviceName = request.DeviceName.Trim();
+        device.DeviceType = request.DeviceType.Trim();
+        device.OS = request.OS.Trim();
+        device.SigningPublicKey = request.SigningPublicKey;
+        device.ScreenLockEnabled = request.Posture?.ScreenLockEnabled;
+        device.IsRootedOrJailbroken = request.Posture?.IsRootedOrJailbroken;
+        device.PostureUpdatedAt = request.Posture is not null ? DateTimeOffset.UtcNow : null;
+        device.LastActiveDate = DateTimeOffset.UtcNow;
 
         var evaluator = policyEvaluator ?? new SecurityPolicyEvaluator(dbContext);
         var policy = await evaluator.EvaluateAsync(cancellationToken);
@@ -132,26 +142,19 @@ public sealed class DeviceManagementService(
                 postureResult.FailureReason);
         }
 
-        // Only the first device on an account is auto-trusted on registration;
-        // subsequent devices require administrator approval.
-        var hasExistingTrustedDevice = await dbContext.Devices.AnyAsync(
-            candidate => candidate.UserId == userId
-                && candidate.Status == DeviceStatus.Active
-                && candidate.TrustStatus == DeviceTrustStatus.Trusted,
-            cancellationToken);
+        device.Status = DeviceStatus.Active;
+        device.TrustStatus = DeviceTrustStatus.Trusted;
 
-        device.Status = hasExistingTrustedDevice ? DeviceStatus.PendingApproval : DeviceStatus.Active;
-        device.TrustStatus = hasExistingTrustedDevice ? DeviceTrustStatus.Untrusted : DeviceTrustStatus.Trusted;
-
-        dbContext.Devices.Add(device);
+        if (existingDevice is null)
+            dbContext.Devices.Add(device);
         AddActivity(
             userId,
             userId,
             deviceId,
-            hasExistingTrustedDevice ? "Device Registration Pending" : "Device Registration",
+            "New Device Registered",
             device.DeviceName,
             ActivityLogStatus.Success,
-            hasExistingTrustedDevice ? "Awaiting administrator approval" : "First trusted device enrolled");
+            $"A new device ({device.DeviceName}) was registered to your account. Was this you? If not, disable it in My Devices and change your password.");
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);

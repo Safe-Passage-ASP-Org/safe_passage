@@ -46,7 +46,7 @@ public sealed class DeviceBootstrapService(
             && device.SigningPublicKey != null,
             cancellationToken);
         if (alreadyEnrolled)
-            throw new InvalidOperationException("This account already has an enrolled trusted device. Use normal sign-in and device approval.");
+            throw new InvalidOperationException("This account already has an enrolled trusted device. Use normal sign-in and device enrollment.");
 
         var device = await dbContext.Devices.SingleOrDefaultAsync(
             candidate => candidate.UserId == user.Id && candidate.DeviceId == deviceId,
