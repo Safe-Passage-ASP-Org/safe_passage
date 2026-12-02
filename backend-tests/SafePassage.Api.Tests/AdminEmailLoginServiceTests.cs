@@ -91,25 +91,58 @@ public sealed class AdminEmailLoginServiceTests
     }
 
     [Fact]
-    public async Task RequestOtpAsync_RevokesPreviousOtpWhenNewOtpRequested()
+    public async Task RequestOtpAsync_ForceResend_SendsSameOtpWithoutChangingItsExpiry()
     {
         await using var fixture = await TestFixture.CreateAsync();
         var admin = await fixture.SeedAdminAsync();
 
         await fixture.Service.RequestOtpAsync(admin.Email, CancellationToken.None);
         var firstCode = fixture.EmailSender.LastOtpCode!;
+        var token = await fixture.DbContext.AdminLoginTokens.SingleAsync(item => item.UserId == admin.Id);
+        var tokenId = token.Id;
+        var expiresAt = token.ExpiresAt;
+        var protectedCode = token.ProtectedOtpCode;
+
+        await fixture.Service.RequestOtpAsync(admin.Email, forceResend: true, CancellationToken.None);
+
+        Assert.Equal(firstCode, fixture.EmailSender.LastOtpCode);
+        Assert.Equal(2, fixture.EmailSender.SendCount);
+        Assert.Equal(1, await fixture.DbContext.AdminLoginTokens.CountAsync(item => item.UserId == admin.Id));
+        Assert.Equal(tokenId, token.Id);
+        Assert.Equal(expiresAt, token.ExpiresAt);
+        Assert.Equal(protectedCode, token.ProtectedOtpCode);
+        Assert.NotEqual(firstCode, protectedCode);
+        Assert.Null(token.UsedAt);
+        Assert.InRange(fixture.EmailSender.LastLifetimeMinutes, 1, 7 * 24 * 60);
+        Assert.Equal(AuthFlowFailure.None,
+            (await fixture.Service.CompleteOtpAsync(admin.Email, firstCode, CancellationToken.None)).Failure);
+    }
+
+    [Fact]
+    public async Task RequestOtpAsync_ForceResend_ReplacesLegacyOtpWithoutProtectedCode()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var admin = await fixture.SeedAdminAsync();
 
         await fixture.Service.RequestOtpAsync(admin.Email, CancellationToken.None);
-        var secondCode = fixture.EmailSender.LastOtpCode!;
+        var legacyOtp = await fixture.DbContext.AdminLoginTokens.SingleAsync(item => item.UserId == admin.Id);
+        legacyOtp.ProtectedOtpCode = null;
+        await fixture.DbContext.SaveChangesAsync();
 
-        if (firstCode != secondCode)
-        {
-            var oldResult = await fixture.Service.CompleteOtpAsync(admin.Email, firstCode, CancellationToken.None);
-            Assert.Equal(AuthFlowFailure.InvalidCredentials, oldResult.Failure);
-        }
+        await fixture.Service.RequestOtpAsync(admin.Email, forceResend: true, CancellationToken.None);
 
-        var newResult = await fixture.Service.CompleteOtpAsync(admin.Email, secondCode, CancellationToken.None);
-        Assert.Equal(AuthFlowFailure.None, newResult.Failure);
+        Assert.Equal(2, await fixture.DbContext.AdminLoginTokens.CountAsync(item => item.UserId == admin.Id));
+        var storedLegacyOtp = await fixture.DbContext.AdminLoginTokens
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == legacyOtp.Id);
+        Assert.NotNull(storedLegacyOtp.UsedAt);
+        var activeOtp = await fixture.DbContext.AdminLoginTokens
+            .SingleAsync(item => item.UserId == admin.Id && item.UsedAt == null);
+        Assert.NotEqual(legacyOtp.Id, activeOtp.Id);
+        Assert.NotNull(activeOtp.ProtectedOtpCode);
+        Assert.Equal(2, fixture.EmailSender.SendCount);
+        Assert.Equal(AuthFlowFailure.None,
+            (await fixture.Service.CompleteOtpAsync(admin.Email, fixture.EmailSender.LastOtpCode!, CancellationToken.None)).Failure);
     }
 
     [Fact]

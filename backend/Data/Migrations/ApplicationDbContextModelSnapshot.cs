@@ -303,6 +303,10 @@ namespace SafePassage.Api.Data.Migrations
                         .HasDefaultValue(0)
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProtectedOtpCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
 

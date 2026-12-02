@@ -698,6 +698,7 @@ using (var scope = app.Services.CreateScope())
                     "Id" uuid PRIMARY KEY,
                     "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,
                     "TokenHash" character varying(64) NOT NULL,
+                    "ProtectedOtpCode" character varying(128) NULL,
                     "CreatedAt" timestamp with time zone NOT NULL,
                     "ExpiresAt" timestamp with time zone NOT NULL,
                     "UsedAt" timestamp with time zone NULL,
@@ -706,6 +707,7 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE "AdminLoginTokens" ADD COLUMN IF NOT EXISTS "FailedAttempts" integer NOT NULL DEFAULT 0;
                 ALTER TABLE "AdminLoginTokens" ADD COLUMN IF NOT EXISTS "ExpirationWarningSentAt" timestamp with time zone NULL;
                 ALTER TABLE "AdminLoginTokens" ADD COLUMN IF NOT EXISTS "ExpiredNoticeSentAt" timestamp with time zone NULL;
+                ALTER TABLE "AdminLoginTokens" ADD COLUMN IF NOT EXISTS "ProtectedOtpCode" character varying(128) NULL;
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_AdminLoginTokens_TokenHash"
                     ON "AdminLoginTokens" ("TokenHash");
                 CREATE INDEX IF NOT EXISTS "IX_AdminLoginTokens_UserId_ExpiresAt"
