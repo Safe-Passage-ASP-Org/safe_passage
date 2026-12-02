@@ -128,6 +128,14 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
         }
     }
 
+    public Task SendActivationEmailAsync(
+        string email,
+        string username,
+        string activationUrl,
+        bool requiresPasswordSetup,
+        CancellationToken cancellationToken) =>
+        SendActivationEmailAsync(email, username, activationUrl, requiresPasswordSetup, cancellationToken, null);
+
     public async Task SendActivationEmailAsync(
         string email,
         string username,

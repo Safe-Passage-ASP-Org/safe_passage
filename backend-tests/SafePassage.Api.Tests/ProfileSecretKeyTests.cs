@@ -18,13 +18,11 @@ namespace SafePassage.Api.Tests;
 
 public sealed class ProfileSecretKeyTests
 {
-    [Theory]
-    [InlineData("Admin")]
-    [InlineData("User")]
-    public async Task GenerateSecretKey_AllowsBothAdminsAndUsers_AndStoresOnlyHash(string role)
+    [Fact]
+    public async Task GenerateSecretKey_AllowsUsers_AndStoresOnlyHash()
     {
         await using var fixture = await TestFixture.CreateAsync();
-        var user = await fixture.SeedUserAsync(role);
+        var user = await fixture.SeedUserAsync("User");
         var controller = fixture.CreateController(user);
 
         var actionResult = await controller.GenerateSecretKey(CancellationToken.None);
@@ -46,6 +44,30 @@ public sealed class ProfileSecretKeyTests
         var profile = Assert.IsType<ProfileController.ProfileResponse>(profileOk.Value);
         Assert.True(profile.HasAccountSecretKey);
         Assert.Equal(payload.Prefix, profile.AccountSecretKeyPrefix);
+    }
+
+    [Fact]
+    public async Task GenerateSecretKey_ForAdminIsForbidden_AndProfileDoesNotExposeLegacyKey()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var admin = await fixture.SeedUserAsync("Admin");
+        admin.AccountSecretKeyHash = new string('A', 64);
+        admin.AccountSecretKeyPrefix = "sp_sk_legacy";
+        admin.AccountSecretKeyCreatedAt = DateTimeOffset.UtcNow;
+        await fixture.DbContext.SaveChangesAsync();
+        var controller = fixture.CreateController(admin);
+
+        var result = await controller.GenerateSecretKey(CancellationToken.None);
+        Assert.IsType<ForbidResult>(result.Result);
+
+        var reloaded = await fixture.DbContext.Users.AsNoTracking().SingleAsync(item => item.Id == admin.Id);
+        Assert.Equal(new string('A', 64), reloaded.AccountSecretKeyHash);
+        var profileResult = await controller.Get(CancellationToken.None);
+        var profile = Assert.IsType<ProfileController.ProfileResponse>(
+            Assert.IsType<OkObjectResult>(profileResult.Result).Value);
+        Assert.False(profile.HasAccountSecretKey);
+        Assert.Null(profile.AccountSecretKeyPrefix);
+        Assert.Null(profile.AccountSecretKeyCreatedAt);
     }
 
     [Fact]
