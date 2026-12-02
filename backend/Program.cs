@@ -636,6 +636,13 @@ using (var scope = app.Services.CreateScope())
                     ON "OrganizationMemberships" ("UserId", "Status");
                 CREATE INDEX IF NOT EXISTS "IX_OrganizationMemberships_OrganizationId_Status"
                     ON "OrganizationMemberships" ("OrganizationId", "Status");
+                CREATE TABLE IF NOT EXISTS "ApplicationOrganizationAccesses" (
+                    "ApplicationId" uuid NOT NULL REFERENCES "Applications" ("Id") ON DELETE CASCADE,
+                    "OrganizationId" uuid NOT NULL REFERENCES "Organizations" ("Id") ON DELETE CASCADE,
+                    CONSTRAINT "PK_ApplicationOrganizationAccesses" PRIMARY KEY ("ApplicationId", "OrganizationId")
+                );
+                CREATE INDEX IF NOT EXISTS "IX_ApplicationOrganizationAccesses_OrganizationId"
+                    ON "ApplicationOrganizationAccesses" ("OrganizationId");
                 """;
             organizationCmd.ExecuteNonQuery();
 
