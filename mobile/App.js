@@ -15,9 +15,6 @@ import DashboardScreen from './screens/DashboardScreen';
 import DevicesScreen from './screens/DevicesScreen';
 import ActivityScreen from './screens/ActivityScreen';
 import SettingsScreen from './screens/SettingsScreen';
-import NotificationsScreen from './screens/NotificationsScreen';
-import OrganizationsScreen from './screens/OrganizationsScreen';
-import OrganizationDetailsScreen from './screens/OrganizationDetailsScreen';
 
 // Services
 import { getToken, logout, validateSession } from './services/AuthService';
@@ -37,8 +34,6 @@ const MainTabs = () => (
           Devices:   focused ? 'hardware-chip'    : 'hardware-chip-outline',
           Activity:  focused ? 'list'             : 'list-outline',
           Settings:  focused ? 'settings'         : 'settings-outline',
-          Notifications: focused ? 'notifications' : 'notifications-outline',
-          Organizations: focused ? 'business' : 'business-outline',
         };
         return <Ionicons name={icons[route.name]} size={size} color={color} />;
       },
@@ -52,8 +47,6 @@ const MainTabs = () => (
     <Tab.Screen name="Dashboard" component={DashboardScreen} />
     <Tab.Screen name="Devices"   component={DevicesScreen} />
     <Tab.Screen name="Activity"  component={ActivityScreen} />
-    <Tab.Screen name="Notifications" component={NotificationsScreen} />
-    <Tab.Screen name="Organizations" component={OrganizationsScreen} />
     <Tab.Screen name="Settings"  component={SettingsScreen} />
   </Tab.Navigator>
 );
@@ -65,11 +58,6 @@ const MainNavigator = () => (
     contentStyle: { backgroundColor: '#020617' },
   }}>
     <MainStack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
-    <MainStack.Screen
-      name="OrganizationDetails"
-      component={OrganizationDetailsScreen}
-      options={{ title: 'Organization' }}
-    />
   </MainStack.Navigator>
 );
 
@@ -99,9 +87,9 @@ export default function App() {
         shouldSetBadge: false,
       }),
     });
-    const notificationSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+    const notificationSubscription = Notifications.addNotificationResponseReceivedListener(() => {
       if (!navigationRef.isReady()) return;
-      navigationRef.navigate('Main', { screen: 'Tabs', params: { screen: 'Notifications' } });
+      navigationRef.navigate('Main', { screen: 'Tabs', params: { screen: 'Dashboard' } });
     });
     setMfaRequestHandler((details) => {
       if (!navigationRef.isReady()) return;
