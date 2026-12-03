@@ -42,12 +42,12 @@
   <div id="signedInView" class="hidden">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <span id="userLabel" style="font-weight:600;"></span>
-      <button id="logoutBtn" type="button" class="secondary" style="width:auto;padding:4px 10px;">Lock extension</button>
+      <button id="logoutBtn" type="button" class="secondary" style="width:auto;padding:4px 10px;">Sign out</button>
     </div>
 
     <section class="site-section">
       <h2>Safe Passage Approval</h2>
-      <p class="approval-copy">Approve this site's sign-in on your trusted device, or choose account secret key on the website lock screen.</p>
+      <p class="approval-copy">Request mobile approval for this site's sign-in. Choose another sign-in method on the website lock screen.</p>
       <span id="currentSiteLabel" class="site-domain">Open a website to continue</span>
       <button id="autofillTabBtn" type="button" style="margin-top:10px;">Request mobile approval</button>
     </section>
@@ -68,9 +68,9 @@
       <input id="sitePass" type="password" autocomplete="new-password" placeholder="Your password" />
       <button id="togglePassword" class="password-toggle secondary" type="button" aria-label="Show password">Show</button>
     </div>
-    <label class="site-label" for="siteTotpSecret">2FA Secret (Base32, Optional)</label>
+    <label class="site-label" for="siteTotpSecret">Site authenticator setup key (Base32, Optional)</label>
     <input id="siteTotpSecret" type="password" autocomplete="off" placeholder="Enter the authenticator setup key" />
-    <p class="approval-copy">Your saved credentials sync to Safe Passage. Authorize each site's sign-in with mobile approval or your account secret key before they are filled.</p>
+    <p class="approval-copy">Your saved credentials sync to Safe Passage and are filled only after the site's sign-in is authorized.</p>
     <button id="saveSiteBtn" type="button" class="secondary">Save credentials for this site</button>
 
     <h2 class="section-title">Saved Sites</h2>

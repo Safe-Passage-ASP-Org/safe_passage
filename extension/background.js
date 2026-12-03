@@ -24,6 +24,34 @@ async function getState() {
   };
 }
 
+async function broadcastSessionChange(signedIn) {
+  let tabs;
+  try {
+    tabs = await chrome.tabs.query({});
+  } catch (error) {
+    console.warn('Could not notify browser tabs about the extension session change:', error);
+    return;
+  }
+
+  for (const tab of tabs) {
+    if (!Number.isInteger(tab.id)) continue;
+    chrome.tabs.sendMessage(tab.id, { type: 'EXTENSION_SESSION_CHANGED', signedIn }, () => {
+      if (chrome.runtime.lastError)
+        console.debug('Tab does not have a Safe Passage content script:', tab.id);
+    });
+  }
+}
+
+async function signOutExtension() {
+  for (const approval of pendingApprovals.values())
+    approval.controller.abort();
+  pendingApprovals.clear();
+  approvalFlows.clear();
+  await chrome.storage.local.remove(['accessToken', 'username']);
+  await chrome.storage.session.clear();
+  await broadcastSessionChange(false);
+}
+
 function abortableDelay(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
@@ -76,7 +104,7 @@ async function requestSiteApproval(apiUrl, accessToken, origin, tabId) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 401) {
-        await chrome.storage.local.remove('accessToken');
+        await signOutExtension();
         throw new Error('Safe Passage session expired. Sign in again from the extension menu.');
       }
       throw new Error(body.detail || body.title || `Could not request approval (${res.status})`);
@@ -109,7 +137,7 @@ async function getAssignedApplications(apiUrl, accessToken) {
     headers: { 'Authorization': `Bearer ${accessToken}` },
   });
   if (res.status === 401) {
-    await chrome.storage.local.remove('accessToken');
+    await signOutExtension();
     assignedAppsCache = [];
     assignedAppsCacheToken = '';
     throw new Error('Safe Passage session expired. Sign in again from the extension menu.');
@@ -124,7 +152,7 @@ async function getAssignedApplications(apiUrl, accessToken) {
 async function getVaultSites(apiUrl, accessToken) {
   const res = await fetch(`${apiUrl}/api/vault/sites`, { headers: { 'Authorization': `Bearer ${accessToken}` } });
   if (res.status === 401) {
-    await chrome.storage.local.remove('accessToken');
+    await signOutExtension();
     throw new Error('Safe Passage session expired. Sign in again from the extension menu.');
   }
   if (!res.ok) {
@@ -187,20 +215,20 @@ function findAssignedApplication(applications, pageUrl) {
 }
 
 async function getSiteForOrigin(state, origin, pageUrl) {
+  if (!state.accessToken) return null;
+
   let page;
   try { page = new URL(pageUrl); }
   catch { return null; }
   if (page.origin !== origin) return null;
 
-  if (state.accessToken) await migrateLocalSites(state);
-  const cached = await chrome.storage.local.get('vaultSitesCache');
-  let vaultSites = Array.isArray(cached.vaultSitesCache) ? cached.vaultSitesCache : [];
-  if (state.accessToken) vaultSites = await getVaultSites(state.apiUrl, state.accessToken);
+  await migrateLocalSites(state);
+  const vaultSites = await getVaultSites(state.apiUrl, state.accessToken);
   const vaultSite = vaultSites.find((site) => site.origin === origin) || null;
   if (vaultSite) {
     return {
       id: vaultSite.id, name: vaultSite.name, origin, vaultSiteId: vaultSite.id,
-      vaultSite: true, isVerified: vaultSite.verificationStatus === 'Verified',
+      vaultSite: true, savedInExtension: true, isVerified: vaultSite.verificationStatus === 'Verified',
       lockedByPlan: vaultSite.lockedByPlan === true,
       canGenerateTotpCode: vaultSite.canGenerateTotpCode === true,
       verificationStatus: vaultSite.verificationStatus,
@@ -218,6 +246,7 @@ async function getSiteForOrigin(state, origin, pageUrl) {
         applicationId: app.id,
         siteUsername: app.autoFillUsername || '',
         remoteCredentials: true,
+        savedInExtension: false,
         isVerified: true,
         verificationStatus: 'Verified',
         hasAutoFillPassword: app.hasAutoFillPassword,
@@ -289,6 +318,7 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
     accessToken: token,
     username: body.username || username || 'Safe Passage user',
   });
+  await broadcastSessionChange(true);
 
   return { ok: true, username: body.username || username || 'Safe Passage user' };
 }
@@ -319,7 +349,7 @@ async function verifyAccess(apiUrl, accessToken, applicationId) {
     body: JSON.stringify({ applicationId }),
   });
   if (res.status === 401) {
-    await chrome.storage.local.remove('accessToken');
+    await signOutExtension();
     throw new Error('Safe Passage session expired. Please sign in again.');
   }
   if (!res.ok) {
@@ -341,10 +371,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const cached = await chrome.storage.local.get('vaultSitesCache');
         sites = Array.isArray(cached.vaultSitesCache) ? cached.vaultSitesCache : [];
       }
+      const currentState = await getState();
       return {
-        apiUrl: state.apiUrl,
-        signedIn: Boolean(state.accessToken),
-        username: state.username,
+        apiUrl: currentState.apiUrl,
+        signedIn: Boolean(currentState.accessToken),
+        username: currentState.username,
         customSites: sites.map(site => ({
           id: site.id, name: site.name, origin: site.origin,
           url: site.loginUrl || site.origin, category: site.category || '',
@@ -366,8 +397,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 
     if (msg.type === 'LOGOUT') {
-      await chrome.storage.local.remove(['accessToken', 'username']);
-      await chrome.storage.session.clear();
+      await signOutExtension();
       return { ok: true };
     }
 
@@ -400,7 +430,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     if (msg.type === 'CHECK_ORIGIN') {
       const site = await getSiteForOrigin(state, msg.origin, msg.pageUrl);
-      if (!site) return { matched: false };
+      if (!site?.savedInExtension) return { matched: false };
       const sessionKey = `approval:${site.origin}`;
       const approval = (await chrome.storage.session.get(sessionKey))[sessionKey];
       return {
@@ -431,6 +461,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!site) throw new Error('Site is not registered in Safe Passage.');
       if (!site.isVerified) throw new Error('This site is awaiting Safe Passage verification before credentials or 2FA can be used.');
       if (site.lockedByPlan) throw new Error('This saved website is over the Free plan limit. Upgrade to Pro or remove another saved website.');
+      const approvalOnly = site.remoteCredentials && !site.savedInExtension;
+      if (approvalOnly && msg.method === 'secretKey')
+        throw new Error('Demo application sign-in requires mobile approval from the extension panel.');
 
       const approvalKey = `approval:${site.origin}`;
       const existingApproval = (await chrome.storage.session.get(approvalKey))[approvalKey];
@@ -462,6 +495,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         token: approvedToken, expiresAt: Date.now() + 5 * 60 * 1000,
         vaultSiteId: site.vaultSiteId || null, applicationId: site.applicationId || null,
       } });
+      if (approvalOnly) {
+        const verification = await verifyAccess(state.apiUrl, approvedToken, site.applicationId);
+        if (verification && verification.allowed === false)
+          throw new Error(`Access denied by Safe Passage (${verification.reason || 'policy'}).`);
+        return { ok: true, approvalOnly: true, siteName: site.name };
+      }
+
       if (site.vaultSite && site.vaultSiteId) {
         ({ username, password, totpCode, requiresProForTotp } = await getVaultSiteCredentials(state.apiUrl, approvedToken, site.vaultSiteId));
       } else if (site.remoteCredentials && site.applicationId) {

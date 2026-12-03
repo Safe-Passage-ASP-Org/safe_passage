@@ -132,8 +132,13 @@ async function signInToExtension() {
 document.getElementById('loginBtn').addEventListener('click', signInToExtension);
 
 document.getElementById('logoutBtn').addEventListener('click', async () => {
-  await send({ type: 'LOGOUT' });
-  refresh();
+  const result = await send({ type: 'LOGOUT' });
+  if (!result?.ok) {
+    document.getElementById('statusMsg').textContent = result?.error || 'Could not sign out.';
+    return;
+  }
+  await refresh();
+  document.getElementById('statusMsg').textContent = 'Signed out. Website sign-in pages are no longer gated.';
 });
 
 document.getElementById('saveSiteBtn').addEventListener('click', async () => {
@@ -180,6 +185,10 @@ document.getElementById('autofillTabBtn').addEventListener('click', async () => 
   const creds = await send({ type: 'AUTHENTICATE_AND_GET_CREDENTIALS', origin, pageUrl: tab.url });
   if (!creds?.ok) {
     statusMsg.textContent = creds?.error || 'Access denied';
+    return;
+  }
+  if (creds.approvalOnly) {
+    statusMsg.textContent = `Mobile approval approved for ${creds.siteName || document.getElementById('currentSiteLabel').textContent}. Complete sign-in on the site.`;
     return;
   }
   chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL_NOW', username: creds.username, password: creds.password, totpCode: creds.totpCode }, (fillRes) => {

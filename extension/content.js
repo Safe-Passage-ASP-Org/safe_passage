@@ -432,6 +432,18 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
+    if (message.type === 'EXTENSION_SESSION_CHANGED') {
+      signedIn = message.signedIn === true;
+      mobileApproved = false;
+      approvalCanceled = false;
+      if (!signedIn) {
+        site = undefined;
+        removeGate();
+      } else {
+        checkSite();
+      }
+      return;
+    }
     if (message.type === 'APPROVAL_PENDING' && !cancelRequested) reportStatus('Approval request sent. Open Safe Passage on your trusted device.');
     if (message.type === 'SITE_ACCESS_RETRY' || message.type === 'START_SITE_GATE') checkSite();
     if (message.type === 'AUTOFILL_NOW') {
