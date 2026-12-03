@@ -110,7 +110,7 @@
                                     <div>
                                         @if (UserNotifications.UnreadCount > 0)
                                         {
-                                            <button type="button" class="sp-notification-refresh" @onclick="MarkAllUserNotificationsReadAsync">Mark all read</button>
+                                            <button type="button" class="sp-notification-mark-all" @onclick="MarkAllUserNotificationsReadAsync">Mark all read</button>
                                         }
                                         <a href="/notifications" @onclick="CloseNotificationPanel">See all</a>
                                     </div>

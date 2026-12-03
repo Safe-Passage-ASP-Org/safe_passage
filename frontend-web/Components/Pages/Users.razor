@@ -40,6 +40,15 @@
                 <option value="Suspended">Suspended</option>
             </select>
         </label>
+        <label class="user-filter-select">Group
+            <select @bind="DraftGroupFilter">
+                <option value="">All groups</option>
+                @foreach (var group in AvailableGroups)
+                {
+                    <option value="@group">@group</option>
+                }
+            </select>
+        </label>
         <label class="user-filter-select">Subscription plan
             <select @bind="DraftPlanFilter">
                 <option value="">All plans</option>
@@ -272,6 +281,8 @@
     private string AppliedRoleFilter = "All";
     private string DraftStatusFilter = "";
     private string AppliedStatusFilter = "";
+    private string DraftGroupFilter = "";
+    private string AppliedGroupFilter = "";
     private string DraftPlanFilter = "";
     private string AppliedPlanFilter = "";
     private bool RoleAllChecked => DraftRoleFilter == "All";
@@ -281,9 +292,16 @@
         .Select(SubscriptionPlanName)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .OrderBy(plan => plan, StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<string> AvailableGroups => DirectoryUsers
+        .SelectMany(user => user.Groups)
+        .Where(group => !string.IsNullOrWhiteSpace(group))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(group => group, StringComparer.OrdinalIgnoreCase);
     private IEnumerable<AdminUser> FilteredUsers => DirectoryUsers.Where(RoleMatchesFilter)
         .Where(user => string.IsNullOrWhiteSpace(AppliedStatusFilter)
             || StatusText(user).Equals(AppliedStatusFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(user => string.IsNullOrWhiteSpace(AppliedGroupFilter)
+            || user.Groups.Contains(AppliedGroupFilter, StringComparer.OrdinalIgnoreCase))
         .Where(user => string.IsNullOrWhiteSpace(AppliedPlanFilter)
             || SubscriptionPlanName(user).Equals(AppliedPlanFilter, StringComparison.OrdinalIgnoreCase))
         .Where(user => string.IsNullOrWhiteSpace(SearchTerm)
@@ -335,6 +353,7 @@
     {
         AppliedRoleFilter = DraftRoleFilter;
         AppliedStatusFilter = DraftStatusFilter;
+        AppliedGroupFilter = DraftGroupFilter;
         AppliedPlanFilter = DraftPlanFilter;
     }
 
@@ -342,6 +361,7 @@
     {
         DraftRoleFilter = AppliedRoleFilter = "All";
         DraftStatusFilter = AppliedStatusFilter = "";
+        DraftGroupFilter = AppliedGroupFilter = "";
         DraftPlanFilter = AppliedPlanFilter = "";
         SearchTerm = "";
         SortOrder = "name-asc";
