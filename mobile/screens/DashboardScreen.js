@@ -53,7 +53,7 @@ export default function DashboardScreen({ navigation, route }) {
       if (isActive()) {
         setRecentActivity(data.recentActivity);
         setSecurityStatus(data.securityStatus);
-        setActivityError('');
+        setActivityError(data.activityError);
       }
 
       const pending = await fetchPendingMfaRequests(deviceId);
@@ -133,7 +133,7 @@ export default function DashboardScreen({ navigation, route }) {
             if (active) {
               setRecentActivity(dashboard.recentActivity);
               setSecurityStatus(dashboard.securityStatus);
-              setActivityError('');
+              setActivityError(dashboard.activityError);
             }
             return;
           }

@@ -104,21 +104,44 @@ describe('DashboardService (SCRUM-52)', () => {
     }).state).toBe('untrusted');
   });
 
-  it('throws on API error and derives Unavailable security status instead of swallowing failures', async () => {
+  it('keeps device trust status when recent activity is blocked', async () => {
     getToken.mockResolvedValue('jwt-token');
     global.fetch
-      .mockResolvedValueOnce({ ok: false, status: 500 })
-      .mockResolvedValueOnce({ ok: true, json: async () => [] });
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: async () => ({ detail: 'This device is not trusted for the signed-in user.' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ([{
+          deviceId: 'device-123',
+          deviceName: 'Pixel 9',
+          status: 'PENDING_APPROVAL',
+          trustStatus: 'UNTRUSTED',
+        }]),
+      });
 
-    await expect(fetchDashboardData('device-123')).rejects.toThrow('Could not load recent alerts.');
+    const result = await fetchDashboardData('device-123');
 
-    const unavailable = deriveSecurityStatus({ error: new Error('Network error') });
-    expect(unavailable).toEqual({
-      state: 'unavailable',
-      label: 'Unavailable',
-      detail: 'Could not verify device trust with Safe Passage API.',
-      icon: 'cloud-offline',
-      color: '#f59e0b',
-    });
+    expect(result.securityStatus.state).toBe('pending');
+    expect(result.activityError).toBe('This device is not trusted for the signed-in user.');
+    expect(result.recentActivity).toEqual([]);
+  });
+
+  it('keeps recent alerts available when device status cannot be verified', async () => {
+    getToken.mockResolvedValue('jwt-token');
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ([{ id: '1' }, { id: '2' }]),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 500 });
+
+    const result = await fetchDashboardData('device-123');
+
+    expect(result.recentActivity).toEqual([{ id: '1' }, { id: '2' }]);
+    expect(result.activityError).toBe('');
+    expect(result.securityStatus.state).toBe('unavailable');
   });
 });

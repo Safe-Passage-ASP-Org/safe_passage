@@ -85,31 +85,59 @@ export async function fetchDashboardData(deviceId) {
     ...getApplicationHeaders(deviceId),
   };
 
-  const [activityResponse, devicesResponse] = await Promise.all([
+  const [activityResult, devicesResult] = await Promise.allSettled([
     fetch(`${BASE_URL}/api/activity`, { headers }),
     fetch(`${BASE_URL}/api/devices`, { headers }),
   ]);
 
-  if (!activityResponse.ok) {
-    throw new Error('Could not load recent alerts.');
+  let recentActivity = [];
+  let activityError = '';
+  if (activityResult.status === 'rejected') {
+    activityError = 'Could not load recent alerts. Check your connection.';
+  } else if (!activityResult.value.ok) {
+    activityError = await getResponseError(activityResult.value);
+  } else {
+    try {
+      const activityData = await activityResult.value.json();
+      recentActivity = Array.isArray(activityData) ? activityData.slice(0, 3) : [];
+    } catch {
+      activityError = 'Could not load recent alerts.';
+    }
   }
 
-  if (!devicesResponse.ok) {
-    throw new Error('Could not verify device security status.');
+  let securityStatus = deriveSecurityStatus({ error: new Error('Could not verify device security status.') });
+  if (devicesResult.status === 'fulfilled' && devicesResult.value.ok) {
+    try {
+      const devicesData = await devicesResult.value.json();
+      const devices = Array.isArray(devicesData) ? devicesData : [];
+      const currentDevice = devices.find(
+        (candidate) => candidate?.deviceId === deviceId || candidate?.id === deviceId,
+      ) ?? null;
+      securityStatus = deriveSecurityStatus({ device: currentDevice });
+    } catch {
+      // Keep the unavailable state when the device response cannot be read.
+    }
   }
-
-  const [activityData, devicesData] = await Promise.all([
-    activityResponse.json(),
-    devicesResponse.json(),
-  ]);
-
-  const devices = Array.isArray(devicesData) ? devicesData : [];
-  const currentDevice = devices.find(
-    (candidate) => candidate?.deviceId === deviceId || candidate?.id === deviceId,
-  ) ?? null;
 
   return {
-    recentActivity: Array.isArray(activityData) ? activityData.slice(0, 3) : [],
-    securityStatus: deriveSecurityStatus({ device: currentDevice }),
+    recentActivity,
+    securityStatus,
+    activityError,
   };
+}
+
+async function getResponseError(response) {
+  const fallback = response.status >= 500
+    ? `Could not load recent alerts (HTTP ${response.status}).`
+    : 'Could not load recent alerts.';
+  if (response.status >= 500) return fallback;
+
+  try {
+    const data = await response.json();
+    if (typeof data?.detail === 'string') return data.detail;
+    if (typeof data?.title === 'string') return data.title;
+    return fallback;
+  } catch {
+    return fallback;
+  }
 }
