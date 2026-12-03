@@ -27,7 +27,7 @@
             }
             else
             {
-                <span>Enter your verified administrator email. We’ll send you a 6-digit sign-in code.</span>
+                <span>Enter your verified administrator email to continue.</span>
             }
         </p>
 
@@ -42,15 +42,15 @@
 
         @if (!OtpRequested)
         {
-            <form @onsubmit="SendOtpAsync" @onsubmit:preventDefault="true">
+            <form @onsubmit="ContinueLoginAsync" @onsubmit:preventDefault="true">
                 <label for="admin-otp-email">Administrator email address</label>
                 <input id="admin-otp-email" type="email" autocomplete="email"
                        @bind="EmailAddress" @bind:event="oninput" @bind:after="OnEmailInputChanged"
-                       @onblur="OnEmailBlurAsync" required disabled="@Sending" />
+                       required disabled="@Sending" />
                 <button class="signup-button" type="submit" disabled="@Sending">
                     @(Sending
-                        ? (HasActiveOtp ? "Continuing..." : "Sending OTP...")
-                        : (HasActiveOtp ? "Continue" : "Send 6-digit OTP"))
+                        ? !LoginConfirmed ? "Checking..." : HasActiveOtp ? "Continuing..." : "Sending OTP..."
+                        : !LoginConfirmed ? "Login" : HasActiveOtp ? "Continue" : "Send 6-digit OTP")
                 </button>
             </form>
         }
@@ -87,55 +87,26 @@
     private bool Resending;
     private bool Sending;
     private bool OtpRequested;
+    private bool LoginConfirmed;
     private bool HasActiveOtp;
     private CancellationTokenSource? CountdownCancellation;
-    private CancellationTokenSource? StatusCheckCancellation;
 
-    protected override async Task OnParametersSetAsync()
+    protected override void OnParametersSet()
     {
-        if (!string.IsNullOrWhiteSpace(Email))
+        if (!string.IsNullOrWhiteSpace(Email) && EmailAddress != Email)
         {
             EmailAddress = Email;
-            await RefreshOtpStatusAsync(EmailAddress, immediate: true);
+            ResetLoginState();
         }
     }
 
-    private Task OnEmailInputChanged() => RefreshOtpStatusAsync(EmailAddress, immediate: false);
-
-    private Task OnEmailBlurAsync() => RefreshOtpStatusAsync(EmailAddress, immediate: true);
-
-    private async Task RefreshOtpStatusAsync(string email, bool immediate)
+    private Task OnEmailInputChanged()
     {
-        StatusCheckCancellation?.Cancel();
-        StatusCheckCancellation?.Dispose();
-        StatusCheckCancellation = new CancellationTokenSource();
-        var cancellationToken = StatusCheckCancellation.Token;
-
-        var trimmed = email.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed) || !trimmed.Contains('@'))
-        {
-            HasActiveOtp = false;
-            return;
-        }
-
-        try
-        {
-            if (!immediate)
-                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
-
-            var active = await Api.HasActiveAdminEmailOtpAsync(trimmed, cancellationToken);
-            if (!cancellationToken.IsCancellationRequested)
-                HasActiveOtp = active;
-        }
-        catch (OperationCanceledException) { }
-        catch
-        {
-            if (!cancellationToken.IsCancellationRequested)
-                HasActiveOtp = false;
-        }
+        ResetLoginState();
+        return Task.CompletedTask;
     }
 
-    private async Task SendOtpAsync()
+    private async Task ContinueLoginAsync()
     {
         Error = "";
         Notice = "";
@@ -145,12 +116,20 @@
             return;
         }
 
-        StatusCheckCancellation?.Cancel();
         Sending = true;
         try
         {
             var trimmedEmail = EmailAddress.Trim();
-            HasActiveOtp = await Api.HasActiveAdminEmailOtpAsync(trimmedEmail);
+            if (!LoginConfirmed)
+            {
+                HasActiveOtp = await Api.HasActiveAdminEmailOtpAsync(trimmedEmail);
+                LoginConfirmed = true;
+                Notice = HasActiveOtp
+                    ? "An active verification code is available. Continue to enter it."
+                    : "No active verification code was found. Send a 6-digit code to continue.";
+                return;
+            }
+
             if (HasActiveOtp)
             {
                 OtpRequested = true;
@@ -242,7 +221,13 @@
     {
         CountdownCancellation?.Cancel();
         CountdownCancellation?.Dispose();
-        StatusCheckCancellation?.Cancel();
-        StatusCheckCancellation?.Dispose();
+    }
+
+    private void ResetLoginState()
+    {
+        LoginConfirmed = false;
+        HasActiveOtp = false;
+        Error = "";
+        Notice = "";
     }
 }

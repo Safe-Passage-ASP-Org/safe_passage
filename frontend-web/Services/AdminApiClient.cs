@@ -233,10 +233,15 @@ public sealed class AdminApiClient(HttpClient http)
 
         using var response = await http.PostAsJsonAsync("api/auth/admin-login/otp-status", new { email }, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            return false;
+        {
+            var problem = await ReadProblemSafeAsync(response, cancellationToken);
+            throw new InvalidOperationException(
+                problem?.Detail ?? problem?.Title ?? "Could not check for an active administrator verification code.");
+        }
 
         var body = await ReadJsonSafeAsync<AdminOtpStatusResponse>(response, cancellationToken);
-        return body?.HasActiveOtp ?? false;
+        return body?.HasActiveOtp
+            ?? throw new InvalidOperationException("The API returned an invalid administrator verification status.");
     }
 
     public async Task RequestAdminEmailOtpAsync(string email, bool forceResend = false, CancellationToken cancellationToken = default)
