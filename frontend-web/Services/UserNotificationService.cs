@@ -2,13 +2,18 @@ namespace SafePassage.Web.Services;
 
 public sealed class UserNotificationService(AdminApiClient api)
 {
+    private int _refreshCount;
+
     public IReadOnlyList<UserNotification> Items { get; private set; } = [];
     public string? Error { get; private set; }
     public int UnreadCount => Items.Count(item => item.ReadAt is null);
+    public bool IsLoading => Volatile.Read(ref _refreshCount) > 0;
     public event Action? Changed;
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _refreshCount);
+        Changed?.Invoke();
         try
         {
             Items = await api.GetMyNotificationsAsync(cancellationToken);
@@ -19,8 +24,11 @@ public sealed class UserNotificationService(AdminApiClient api)
             Items = [];
             Error = exception.Message;
         }
-
-        Changed?.Invoke();
+        finally
+        {
+            Interlocked.Decrement(ref _refreshCount);
+            Changed?.Invoke();
+        }
     }
 
     public async Task MarkReadAsync(Guid id, CancellationToken cancellationToken = default)

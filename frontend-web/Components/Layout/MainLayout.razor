@@ -112,10 +112,14 @@
                                         {
                                             <button type="button" class="sp-notification-mark-all" @onclick="MarkAllUserNotificationsReadAsync">Mark all read</button>
                                         }
-                                        <a href="/notifications" @onclick="CloseNotificationPanel">See all</a>
+                                        <button type="button" class="sp-notification-see-all" @onclick="OpenAllUserNotificationsAsync">See all</button>
                                     </div>
                                 </header>
-                                @if (UserNotifications.Error is not null)
+                                @if (UserNotifications.IsLoading)
+                                {
+                                    <div class="sp-notification-message" role="status">Loading notifications…</div>
+                                }
+                                else if (UserNotifications.Error is not null)
                                 {
                                     <div class="sp-notification-message error" role="alert">Couldn’t load notifications. <button type="button" @onclick="RefreshNotificationsAsync">Try again</button></div>
                                 }
@@ -193,6 +197,48 @@
         </main>
     </div>
 </div>
+
+@if (AllUserNotificationsOpen)
+{
+    <div class="sp-user-notifications-backdrop" role="presentation" @onclick="CloseAllUserNotifications">
+        <section class="sp-user-notifications-modal" role="dialog" aria-modal="true" aria-labelledby="all-user-notifications-title" @onclick:stopPropagation="true">
+            <header class="sp-user-notifications-modal-header">
+                <div>
+                    <h2 id="all-user-notifications-title">All notifications</h2>
+                    <span>@UserNotifications.UnreadCount unread</span>
+                </div>
+                <div class="sp-user-notifications-modal-actions">
+                    <button type="button" class="sp-notification-refresh" aria-label="Refresh notifications" title="Refresh" @onclick="RefreshNotificationsAsync">↻</button>
+                    @if (UserNotifications.UnreadCount > 0)
+                    {
+                        <button type="button" class="sp-notification-mark-all" @onclick="MarkAllUserNotificationsReadAsync">Mark all read</button>
+                    }
+                    <button type="button" class="sp-user-notifications-close" aria-label="Close notifications" @onclick="CloseAllUserNotifications">×</button>
+                </div>
+            </header>
+            @if (UserNotifications.Error is not null)
+            {
+                <div class="sp-notification-message error" role="alert">Couldn’t load notifications. <button type="button" @onclick="RefreshNotificationsAsync">Try again</button></div>
+            }
+            else if (UserNotifications.Items.Count == 0)
+            {
+                <div class="sp-notification-message">You’re all caught up. There are no notifications.</div>
+            }
+            else
+            {
+                <div class="sp-user-notifications-modal-list">
+                    @foreach (var item in UserNotifications.Items)
+                    {
+                        <a class="sp-notification-item @UnreadClass(item)" href="@(item.Href ?? "/notifications")" @onclick="() => OpenUserNotificationAsync(item)" @onclick:preventDefault>
+                            <span class="sp-notification-mark default" aria-hidden="true">•</span>
+                            <span class="sp-notification-copy"><small>@item.Category</small><strong>@item.Title</strong><span>@item.Message</span><time datetime="@item.CreatedAt.ToString("O")">@item.CreatedAt.ToLocalTime().ToString("MMM d · h:mm tt")</time></span>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+}
 
 <ConfirmationDialog IsOpen="ShowSignOutConfirmation"
                     Title="Sign out of Safe Passage?"
@@ -273,6 +319,7 @@
             ? AlertCount.Count is int alertCount ? $"Security Alerts ({alertCount} pending device approval{(alertCount == 1 ? "" : "s")})" : "Security Alerts"
             : UserNotifications.UnreadCount > 0 ? $"Notifications ({UserNotifications.UnreadCount} unread)" : "Notifications";
     private bool NotificationOpen;
+    private bool AllUserNotificationsOpen;
     private bool ProfileMenuOpen;
     private bool ShowSignOutConfirmation;
     private readonly CancellationTokenSource _notificationRefreshCancellation = new();
@@ -287,6 +334,7 @@
     private async Task ToggleNotificationPanelAsync()
     {
         ProfileMenuOpen = false;
+        AllUserNotificationsOpen = false;
         NotificationOpen = !NotificationOpen;
         if (NotificationOpen)
             await RefreshNotificationsAsync();
@@ -294,9 +342,19 @@
 
     private void CloseNotificationPanel() => NotificationOpen = false;
 
+    private async Task OpenAllUserNotificationsAsync()
+    {
+        CloseNotificationPanel();
+        AllUserNotificationsOpen = true;
+        await RefreshNotificationsAsync();
+    }
+
+    private void CloseAllUserNotifications() => AllUserNotificationsOpen = false;
+
     private void ToggleProfileMenu()
     {
         NotificationOpen = false;
+        AllUserNotificationsOpen = false;
         ProfileMenuOpen = !ProfileMenuOpen;
     }
 
@@ -360,6 +418,7 @@
         if (item.ReadAt is null)
             await UserNotifications.MarkReadAsync(item.Id, _notificationRefreshCancellation.Token);
         CloseNotificationPanel();
+        CloseAllUserNotifications();
         Navigation.NavigateTo(GetInternalNotificationPath(item.Href));
     }
     private void OpenAdminNotificationAsync(SafePassage.Web.Services.AdminNotification item)
@@ -415,6 +474,7 @@
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         NotificationOpen = false;
+        AllUserNotificationsOpen = false;
         ProfileMenuOpen = false;
         _ = InvokeAsync(async () =>
         {
