@@ -15,11 +15,13 @@ public sealed class AdminLoginOptions
 
 public interface IAdminEmailLoginService
 {
-    Task<bool> HasActiveOtpAsync(string email, CancellationToken cancellationToken);
+    Task<AdminEmailLoginStatus> GetLoginStatusAsync(string email, CancellationToken cancellationToken);
     Task RequestOtpAsync(string email, CancellationToken cancellationToken);
     Task RequestOtpAsync(string email, bool forceResend, CancellationToken cancellationToken);
     Task<AuthFlowResult<LoginResponse>> CompleteOtpAsync(string email, string code, CancellationToken cancellationToken);
 }
+
+public sealed record AdminEmailLoginStatus(bool IsAdministrator, bool HasActiveOtp);
 
 public sealed class AdminEmailLoginService(
     ApplicationDbContext dbContext,
@@ -30,21 +32,21 @@ public sealed class AdminEmailLoginService(
 {
     private static readonly TimeSpan OtpLifetime = TimeSpan.FromDays(7);
 
-    public async Task<bool> HasActiveOtpAsync(string email, CancellationToken cancellationToken)
+    public async Task<AdminEmailLoginStatus> GetLoginStatusAsync(string email, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email))
-            return false;
+            return new(false, false);
 
         var user = await FindActiveAdministratorAsync(email, cancellationToken);
         if (user is null)
-            return false;
+            return new(false, false);
 
         var now = DateTimeOffset.UtcNow;
         var activeExpirations = await dbContext.AdminLoginTokens
             .Where(token => token.UserId == user.Id && token.UsedAt == null)
             .Select(token => token.ExpiresAt)
             .ToListAsync(cancellationToken);
-        return activeExpirations.Any(expiresAt => expiresAt > now);
+        return new(true, activeExpirations.Any(expiresAt => expiresAt > now));
     }
 
     public Task RequestOtpAsync(string email, CancellationToken cancellationToken) =>

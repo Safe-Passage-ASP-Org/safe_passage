@@ -146,21 +146,32 @@ public sealed class AdminEmailLoginServiceTests
     }
 
     [Fact]
-    public async Task HasActiveOtpAsync_ReflectsActiveAndExpiredState()
+    public async Task GetLoginStatusAsync_DistinguishesAdminAndActiveOtpState()
     {
         await using var fixture = await TestFixture.CreateAsync();
         var admin = await fixture.SeedAdminAsync();
+        var user = await fixture.SeedUserAsync("regular-user", "User");
 
-        Assert.False(await fixture.Service.HasActiveOtpAsync(admin.Email, CancellationToken.None));
+        var adminStatus = await fixture.Service.GetLoginStatusAsync(admin.Email, CancellationToken.None);
+        Assert.True(adminStatus.IsAdministrator);
+        Assert.False(adminStatus.HasActiveOtp);
 
         await fixture.Service.RequestOtpAsync(admin.Email, forceResend: false, CancellationToken.None);
-        Assert.True(await fixture.Service.HasActiveOtpAsync(admin.Email, CancellationToken.None));
+        adminStatus = await fixture.Service.GetLoginStatusAsync(admin.Email, CancellationToken.None);
+        Assert.True(adminStatus.IsAdministrator);
+        Assert.True(adminStatus.HasActiveOtp);
 
         var token = await fixture.DbContext.AdminLoginTokens.SingleAsync(item => item.UserId == admin.Id);
         token.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
         await fixture.DbContext.SaveChangesAsync();
 
-        Assert.False(await fixture.Service.HasActiveOtpAsync(admin.Email, CancellationToken.None));
+        adminStatus = await fixture.Service.GetLoginStatusAsync(admin.Email, CancellationToken.None);
+        Assert.True(adminStatus.IsAdministrator);
+        Assert.False(adminStatus.HasActiveOtp);
+
+        var userStatus = await fixture.Service.GetLoginStatusAsync(user.Email, CancellationToken.None);
+        Assert.False(userStatus.IsAdministrator);
+        Assert.False(userStatus.HasActiveOtp);
     }
 
     [Fact]
@@ -259,22 +270,24 @@ public sealed class AdminEmailLoginServiceTests
             return new TestFixture(connection, dbContext);
         }
 
-        public async Task<User> SeedAdminAsync()
+        public Task<User> SeedAdminAsync() => SeedUserAsync("admin-user", "Admin");
+
+        public async Task<User> SeedUserAsync(string username, string role)
         {
-            var admin = new User
+            var user = new User
             {
                 Id = Guid.NewGuid(),
-                Username = "admin-user",
-                FullName = "Admin User",
-                Email = "admin@example.com",
+                Username = username,
+                FullName = username,
+                Email = $"{username}@example.com",
                 PasswordHash = "unused",
-                Role = "Admin",
+                Role = role,
                 IsActive = true,
                 IsEmailVerified = true
             };
-            DbContext.Users.Add(admin);
+            DbContext.Users.Add(user);
             await DbContext.SaveChangesAsync();
-            return admin;
+            return user;
         }
 
         public async ValueTask DisposeAsync()

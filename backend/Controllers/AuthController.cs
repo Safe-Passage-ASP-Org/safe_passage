@@ -593,7 +593,7 @@ public sealed class AuthController(
         || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
         || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Checks whether an administrator already has an active 7-day sign-in OTP.</summary>
+    /// <summary>Checks whether an email belongs to an active administrator and whether an OTP is active.</summary>
     [HttpPost("admin-login/otp-status")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -603,10 +603,10 @@ public sealed class AuthController(
     {
         var email = request.Email?.Trim();
         if (string.IsNullOrWhiteSpace(email) || email.Length > 320 || !email.Contains('@'))
-            return Ok(new { hasActiveOtp = false });
+            return Ok(new { isAdministrator = false, hasActiveOtp = false });
 
-        var hasActiveOtp = await adminEmailLoginService.HasActiveOtpAsync(email, cancellationToken);
-        return Ok(new { hasActiveOtp });
+        var status = await adminEmailLoginService.GetLoginStatusAsync(email, cancellationToken);
+        return Ok(new { isAdministrator = status.IsAdministrator, hasActiveOtp = status.HasActiveOtp });
     }
 
     /// <summary>Sends a 6-digit one-time verification code to an active, verified administrator.</summary>

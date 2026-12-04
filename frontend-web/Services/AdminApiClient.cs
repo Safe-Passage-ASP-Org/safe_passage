@@ -224,12 +224,14 @@ public sealed class AdminApiClient(HttpClient http)
             problem?.Detail ?? problem?.Title ?? "Could not resend the approval request. Please try again.");
     }
 
-    private sealed record AdminOtpStatusResponse(bool HasActiveOtp);
+    private sealed record AdminOtpStatusResponse(bool IsAdministrator, bool HasActiveOtp);
 
-    public async Task<bool> HasActiveAdminEmailOtpAsync(string email, CancellationToken cancellationToken = default)
+    public async Task<(bool IsAdministrator, bool HasActiveOtp)> GetAdminEmailLoginStatusAsync(
+        string email,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(email))
-            return false;
+            return (false, false);
 
         using var response = await http.PostAsJsonAsync("api/auth/admin-login/otp-status", new { email }, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -240,8 +242,10 @@ public sealed class AdminApiClient(HttpClient http)
         }
 
         var body = await ReadJsonSafeAsync<AdminOtpStatusResponse>(response, cancellationToken);
-        return body?.HasActiveOtp
-            ?? throw new InvalidOperationException("The API returned an invalid administrator verification status.");
+        if (body is null)
+            throw new InvalidOperationException("The API returned an invalid administrator verification status.");
+
+        return (body.IsAdministrator, body.HasActiveOtp);
     }
 
     public async Task RequestAdminEmailOtpAsync(string email, bool forceResend = false, CancellationToken cancellationToken = default)

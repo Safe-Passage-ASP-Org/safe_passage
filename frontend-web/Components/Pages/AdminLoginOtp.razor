@@ -133,7 +133,14 @@
         Sending = true;
         try
         {
-            HasActiveOtp = await Api.HasActiveAdminEmailOtpAsync(EmailAddress.Trim());
+            var status = await Api.GetAdminEmailLoginStatusAsync(EmailAddress.Trim());
+            if (!status.IsAdministrator)
+            {
+                Error = "This email address does not have administrator access. Use User Login instead.";
+                return;
+            }
+
+            HasActiveOtp = status.HasActiveOtp;
             OtpRequested = true;
             Notice = HasActiveOtp
                 ? "Enter the 6-digit verification code from your email."
