@@ -19,15 +19,23 @@
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 2.7 4.5 5.5v5.2c0 5 3.2 8.6 7.5 10.6 4.3-2 7.5-5.6 7.5-10.6V5.5L12 2.7Z" /><path d="m8.8 12.1 2.1 2.1 4.4-4.6" /></svg>
         </div>
         <p class="signup-eyebrow">ADMINISTRATOR ACCESS</p>
-        <h1 id="otp-title">@(OtpRequested ? "Enter 6-digit Administrator OTP" : "Admin sign in.")</h1>
+        <h1 id="otp-title">
+            @(!OtpRequested
+                ? "Admin sign in."
+                : HasActiveOtp ? "Enter 6-digit Administrator OTP" : "Request 6-digit Administrator OTP")
+        </h1>
         <p class="signup-subtitle">
-            @if (OtpRequested)
+            @if (!OtpRequested)
+            {
+                <span>Enter your verified administrator email to continue.</span>
+            }
+            else if (HasActiveOtp)
             {
                 <span>Enter the verification code sent to <strong>@EmailAddress</strong>. The code is valid for 7 days, can be reused until it expires.</span>
             }
             else
             {
-                <span>Enter your verified administrator email to continue.</span>
+                <span>No active verification code is available. Send a 6-digit code to your verified email to continue.</span>
             }
         </p>
 
@@ -48,27 +56,34 @@
                        @bind="EmailAddress" @bind:event="oninput" @bind:after="OnEmailInputChanged"
                        required disabled="@Sending" />
                 <button class="signup-button" type="submit" disabled="@Sending">
-                    @(Sending
-                        ? !LoginConfirmed ? "Checking..." : HasActiveOtp ? "Continuing..." : "Sending OTP..."
-                        : !LoginConfirmed ? "Login" : HasActiveOtp ? "Continue" : "Send 6-digit OTP")
+                    @(Sending ? "Checking..." : "Login")
                 </button>
             </form>
         }
         else
         {
-            <form @onsubmit="VerifyAsync" @onsubmit:preventDefault="true">
-                <label for="admin-otp-code">Verification code</label>
-                <input id="admin-otp-code" type="text" inputmode="numeric" autocomplete="one-time-code"
-                       @bind="Code" maxlength="6" minlength="6" pattern="[0-9]{6}" placeholder="123456" required disabled="@Verifying" style="letter-spacing:.35em;text-align:center;font-size:18px" />
-                <button class="signup-button" type="submit" disabled="@Verifying">@(Verifying ? "Verifying…" : "Verify OTP")</button>
-            </form>
-
-            <p class="signup-subtitle" style="text-align:center;margin:16px 0 0;">
-                Didn’t receive the code?
-                <button class="login-link" type="button" @onclick="ResendAsync" disabled="@(Resending || ResendSeconds > 0)">
-                    @(Resending ? "Sending…" : ResendSeconds > 0 ? $"Resend verification in {ResendSeconds}s" : "Resend verification")
+            @if (!HasActiveOtp)
+            {
+                <button class="signup-button" type="button" @onclick="SendOtpAsync" disabled="@Sending">
+                    @(Sending ? "Sending OTP…" : "Send 6-digit OTP")
                 </button>
-            </p>
+            }
+            else
+            {
+                <form @onsubmit="VerifyAsync" @onsubmit:preventDefault="true">
+                    <label for="admin-otp-code">Verification code</label>
+                    <input id="admin-otp-code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                           @bind="Code" maxlength="6" minlength="6" pattern="[0-9]{6}" placeholder="123456" required disabled="@Verifying" style="letter-spacing:.35em;text-align:center;font-size:18px" />
+                    <button class="signup-button" type="submit" disabled="@Verifying">@(Verifying ? "Verifying…" : "Verify OTP")</button>
+                </form>
+
+                <p class="signup-subtitle" style="text-align:center;margin:16px 0 0;">
+                    Didn’t receive the code?
+                    <button class="login-link" type="button" @onclick="ResendAsync" disabled="@(Resending || ResendSeconds > 0)">
+                        @(Resending ? "Sending…" : ResendSeconds > 0 ? $"Resend 6-digit OTP in {ResendSeconds}s" : "Resend 6-digit OTP")
+                    </button>
+                </p>
+            }
         }
         <p class="signup-switch"><a href="/login" target="_top">← User Login</a></p>
     </section>
@@ -87,7 +102,6 @@
     private bool Resending;
     private bool Sending;
     private bool OtpRequested;
-    private bool LoginConfirmed;
     private bool HasActiveOtp;
     private CancellationTokenSource? CountdownCancellation;
 
@@ -119,26 +133,30 @@
         Sending = true;
         try
         {
-            var trimmedEmail = EmailAddress.Trim();
-            if (!LoginConfirmed)
-            {
-                HasActiveOtp = await Api.HasActiveAdminEmailOtpAsync(trimmedEmail);
-                LoginConfirmed = true;
-                Notice = HasActiveOtp
-                    ? "An active verification code is available. Continue to enter it."
-                    : "No active verification code was found. Send a 6-digit code to continue.";
-                return;
-            }
-
-            if (HasActiveOtp)
-            {
-                OtpRequested = true;
-                Notice = "Enter the 6-digit verification code from your email, or resend the same code below.";
-                return;
-            }
-
-            await Api.RequestAdminEmailOtpAsync(trimmedEmail, forceResend: false);
+            HasActiveOtp = await Api.HasActiveAdminEmailOtpAsync(EmailAddress.Trim());
             OtpRequested = true;
+            Notice = HasActiveOtp
+                ? "Enter the 6-digit verification code from your email."
+                : "No active verification code was found. Send a 6-digit code to continue.";
+        }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Sending = false; }
+    }
+
+    private async Task SendOtpAsync()
+    {
+        if (string.IsNullOrWhiteSpace(EmailAddress))
+        {
+            Error = "Enter your administrator email address first.";
+            return;
+        }
+
+        Sending = true;
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.RequestAdminEmailOtpAsync(EmailAddress.Trim(), forceResend: false);
             HasActiveOtp = true;
             Notice = "If this address belongs to an active administrator, a 6-digit verification code valid for 7 days has been sent.";
             StartCountdown();
@@ -225,9 +243,14 @@
 
     private void ResetLoginState()
     {
-        LoginConfirmed = false;
+        OtpRequested = false;
         HasActiveOtp = false;
+        Code = "";
         Error = "";
         Notice = "";
+        CountdownCancellation?.Cancel();
+        CountdownCancellation?.Dispose();
+        CountdownCancellation = null;
+        ResendSeconds = 0;
     }
 }
