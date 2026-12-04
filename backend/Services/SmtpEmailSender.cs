@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Mail;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace SafePassage.Api.Services;
@@ -83,9 +85,13 @@ public interface IActivationEmailSender
         CancellationToken cancellationToken);
 }
 
-public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
+public sealed class SmtpEmailSender(IOptions<SmtpOptions> options, string? logoUrl = null)
     : IActivationEmailSender, ISubscriptionExpirationEmailSender, IAdminOtpExpirationEmailSender
 {
+    private static readonly Regex WebUrlPattern = new(
+        @"https?://\S+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public async Task SendPasswordResetEmailAsync(
         string email,
         string username,
@@ -103,15 +109,18 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
 
         try
         {
+            const string subject = "Reset your Safe Passage password";
+            var body = $"Hello {username},\n\nUse this one-time link to reset your Safe Passage password:\n\n{resetUrl}\n\nThis link expires in {lifetimeMinutes} minutes. If you did not request a password reset, you can ignore this email.";
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName)
                     ? new MailAddress(settings.FromAddress)
                     : new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = "Reset your Safe Passage password",
-                Body = $"Hello {username},\n\nUse this one-time link to reset your Safe Passage password:\n\n{resetUrl}\n\nThis link expires in {lifetimeMinutes} minutes. If you did not request a password reset, you can ignore this email.",
+                Subject = subject,
+                Body = body,
                 IsBodyHtml = false
             };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
             message.To.Add(new MailAddress(email));
             using var client = new SmtpClient(settings.Host, settings.Port)
             {
@@ -169,8 +178,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
                 Body = textBody,
                 IsBodyHtml = false
             };
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, null, "text/html"));
+            AddAlternateViews(message, textBody, htmlBody);
             message.To.Add(new MailAddress(email));
 
             using var client = new SmtpClient(settings.Host, settings.Port)
@@ -255,6 +263,84 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
 """;
     }
 
+    public static string FormatBrandedHtmlBody(string subject, string textBody, string? logoUrl = null)
+    {
+        var resolvedLogoUrl = string.IsNullOrWhiteSpace(logoUrl)
+            ? "https://safe-passage-web.onrender.com/favicon.png"
+            : logoUrl.Trim();
+        var encodedSubject = WebUtility.HtmlEncode(subject);
+        var encodedBody = FormatTextBodyAsHtml(textBody);
+        var encodedLogo = WebUtility.HtmlEncode(resolvedLogoUrl);
+
+        return $$"""
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>{{encodedSubject}}</title></head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:32px 16px;"><tr><td align="center">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;">
+      <tr><td align="center" style="padding-bottom:20px;"><table role="presentation" cellspacing="0" cellpadding="0"><tr>
+        <td style="width:42px;height:42px;border-radius:10px;background-color:#e0f2fe;text-align:center;vertical-align:middle;"><img src="{{encodedLogo}}" alt="Safe Passage" width="42" height="42" style="display:block;width:42px;height:42px;border:0;border-radius:10px;" /></td>
+        <td style="padding-left:11px;font-size:21px;font-weight:700;color:#0f172a;">Safe Passage</td>
+      </tr></table></td></tr>
+      <tr><td style="background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;">
+        <h1 style="margin:0 0 20px;font-size:22px;line-height:1.25;color:#0f172a;">{{encodedSubject}}</h1>
+        <p style="margin:0;font-size:14px;line-height:1.7;color:#334155;">{{encodedBody}}</p>
+      </td></tr>
+      <tr><td align="center" style="padding-top:18px;font-size:12px;color:#94a3b8;">Safe Passage Identity &amp; Access Security</td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>
+""";
+    }
+
+    private static string FormatTextBodyAsHtml(string textBody)
+    {
+        var normalizedText = textBody
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        var html = new StringBuilder();
+        var position = 0;
+
+        foreach (Match match in WebUrlPattern.Matches(normalizedText))
+        {
+            html.Append(WebUtility.HtmlEncode(normalizedText[position..match.Index]));
+            var candidate = match.Value;
+            var urlLength = candidate.Length;
+            while (urlLength > 0 && candidate[urlLength - 1] is '.' or ',' or ';' or ':' or '!' or '?' or ')' or ']' or '}')
+                urlLength--;
+
+            var url = candidate[..urlLength];
+            var punctuation = candidate[urlLength..];
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                var encodedUrl = WebUtility.HtmlEncode(url);
+                html.Append("<a href=\"").Append(encodedUrl)
+                    .Append("\" style=\"color:#087f75;word-break:break-all;\">")
+                    .Append(encodedUrl)
+                    .Append("</a>");
+            }
+            else
+            {
+                html.Append(WebUtility.HtmlEncode(url));
+            }
+
+            html.Append(WebUtility.HtmlEncode(punctuation));
+            position = match.Index + match.Length;
+        }
+
+        html.Append(WebUtility.HtmlEncode(normalizedText[position..]));
+        return html.ToString().Replace("\n", "<br />", StringComparison.Ordinal);
+    }
+
+    private static void AddAlternateViews(MailMessage message, string textBody, string htmlBody)
+    {
+        message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
+        message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, null, "text/html"));
+    }
+
     public async Task SendAdminEmailChangeVerificationAsync(
         string email, string username, string verificationUrl, string otpCode, int lifetimeMinutes,
         CancellationToken cancellationToken)
@@ -264,13 +350,16 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
             throw new EmailDeliveryException("SMTP is not configured to send administrator email change verification.");
         try
         {
+            const string subject = "Verify your new Safe Passage admin email";
+            var body = $"Hello {username},\n\nUse this one-time link to verify the new email address for your Safe Passage administrator account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Account Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this change, ignore this email.";
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName) ? new MailAddress(settings.FromAddress) : new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = "Verify your new Safe Passage admin email",
-                Body = $"Hello {username},\n\nUse this one-time link to verify the new email address for your Safe Passage administrator account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Account Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this change, ignore this email.",
+                Subject = subject,
+                Body = body,
                 IsBodyHtml = false
             };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
             message.To.Add(new MailAddress(email));
             using var client = new SmtpClient(settings.Host, settings.Port) { EnableSsl = settings.EnableSsl, Timeout = 15000 };
             if (!string.IsNullOrWhiteSpace(settings.Username)) client.Credentials = new NetworkCredential(settings.Username, settings.Password);
@@ -291,13 +380,16 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
             throw new EmailDeliveryException("SMTP is not configured to send backup email verification.");
         try
         {
+            const string subject = "Verify your Safe Passage backup email";
+            var body = $"Hello {username},\n\nUse this one-time link to verify the backup email address for your Safe Passage account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Profile Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this, ignore this email.";
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName) ? new MailAddress(settings.FromAddress) : new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = "Verify your Safe Passage backup email",
-                Body = $"Hello {username},\n\nUse this one-time link to verify the backup email address for your Safe Passage account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Profile Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this, ignore this email.",
+                Subject = subject,
+                Body = body,
                 IsBodyHtml = false
             };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
             message.To.Add(new MailAddress(email));
             using var client = new SmtpClient(settings.Host, settings.Port) { EnableSsl = settings.EnableSsl, Timeout = 15000 };
             if (!string.IsNullOrWhiteSpace(settings.Username)) client.Credentials = new NetworkCredential(settings.Username, settings.Password);
@@ -321,15 +413,18 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
 
         try
         {
+            var subject = $"Safe Passage Subscription Receipt ({receipt.ReferenceId})";
+            var body = FormatReceiptBody(receipt);
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName)
                     ? new MailAddress(settings.FromAddress)
                     : new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = $"Safe Passage Subscription Receipt ({receipt.ReferenceId})",
-                Body = FormatReceiptBody(receipt),
+                Subject = subject,
+                Body = body,
                 IsBodyHtml = false
             };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
             message.To.Add(new MailAddress(receipt.RecipientEmail));
             using var client = new SmtpClient(settings.Host, settings.Port)
             {
@@ -358,15 +453,18 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
 
         try
         {
+            const string subject = "Your Safe Passage subscription period is ending soon";
+            var body = FormatSubscriptionExpirationReminderBody(reminder);
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName)
                     ? new MailAddress(settings.FromAddress)
                     : new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = "Your Safe Passage subscription period is ending soon",
-                Body = FormatSubscriptionExpirationReminderBody(reminder),
+                Subject = subject,
+                Body = body,
                 IsBodyHtml = false
             };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
             message.To.Add(new MailAddress(reminder.RecipientEmail));
             using var client = new SmtpClient(settings.Host, settings.Port)
             {
@@ -421,7 +519,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
                 ? "Your Safe Passage administrator verification code"
                 : "Your Safe Passage sign-in verification code";
             var textBody = FormatOtpBody(username, otpCode, lifetimeMinutes, isAdminLogin);
-            var htmlBody = FormatOtpHtmlBody(username, otpCode, lifetimeMinutes, isAdminLogin);
+            var htmlBody = FormatOtpHtmlBody(username, otpCode, lifetimeMinutes, isAdminLogin, logoUrl);
             using var message = new MailMessage
             {
                 From = string.IsNullOrWhiteSpace(settings.FromName)
@@ -583,7 +681,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
             ? "Your Safe Passage administrator code has expired"
             : "Your Safe Passage administrator code expires tomorrow";
         var textBody = FormatAdminOtpExpirationBody(username, expiresAt, isExpired, adminLoginUrl);
-        var htmlBody = FormatAdminOtpExpirationHtmlBody(username, expiresAt, isExpired, adminLoginUrl);
+        var htmlBody = FormatAdminOtpExpirationHtmlBody(username, expiresAt, isExpired, adminLoginUrl, logoUrl);
 
         try
         {
@@ -596,8 +694,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options)
                 Body = textBody,
                 IsBodyHtml = false
             };
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, null, "text/html"));
+            AddAlternateViews(message, textBody, htmlBody);
             message.To.Add(new MailAddress(email));
 
             using var client = new SmtpClient(settings.Host, settings.Port)

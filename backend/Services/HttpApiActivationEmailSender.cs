@@ -16,19 +16,21 @@ public sealed class HttpApiActivationEmailSender(
     {
         const string subject = "Reset your Safe Passage password";
         var body = $"Hello {username},\n\nUse this one-time link to reset your Safe Passage password:\n\n{resetUrl}\n\nThis link expires in {lifetimeMinutes} minutes. If you did not request a password reset, ignore this email.";
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken, htmlBody);
             return;
         }
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken, htmlBody);
             return;
         }
-        await new SmtpEmailSender(smtpOptions).SendPasswordResetEmailAsync(email, username, resetUrl, lifetimeMinutes, cancellationToken);
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl())
+            .SendPasswordResetEmailAsync(email, username, resetUrl, lifetimeMinutes, cancellationToken);
     }
 
     public async Task SendActivationEmailAsync(
@@ -57,7 +59,7 @@ public sealed class HttpApiActivationEmailSender(
             return;
         }
 
-        var smtpFallback = new SmtpEmailSender(smtpOptions);
+        var smtpFallback = new SmtpEmailSender(smtpOptions, ResolveLogoUrl());
         await smtpFallback.SendActivationEmailAsync(
             email, username, activationUrl, requiresPasswordSetup, cancellationToken, ResolveLogoUrl());
     }
@@ -68,19 +70,21 @@ public sealed class HttpApiActivationEmailSender(
     {
         var subject = "Verify your new Safe Passage admin email";
         var body = $"Hello {username},\n\nUse this one-time link to verify the new email address for your Safe Passage administrator account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Account Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this change, ignore this email.";
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken, htmlBody);
             return;
         }
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken, htmlBody);
             return;
         }
-        await new SmtpEmailSender(smtpOptions).SendAdminEmailChangeVerificationAsync(email, username, verificationUrl, otpCode, lifetimeMinutes, cancellationToken);
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl())
+            .SendAdminEmailChangeVerificationAsync(email, username, verificationUrl, otpCode, lifetimeMinutes, cancellationToken);
     }
 
     public async Task SendBackupEmailVerificationAsync(
@@ -89,19 +93,21 @@ public sealed class HttpApiActivationEmailSender(
     {
         const string subject = "Verify your Safe Passage backup email";
         var body = $"Hello {username},\n\nUse this one-time link to verify the backup email address for your Safe Passage account:\n\n{verificationUrl}\n\nOr enter this 6-digit code in Profile Settings:\n\n    {otpCode}\n\nBoth expire in {lifetimeMinutes} minutes. If you did not request this, ignore this email.";
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken, htmlBody);
             return;
         }
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken, htmlBody);
             return;
         }
-        await new SmtpEmailSender(smtpOptions).SendBackupEmailVerificationAsync(email, username, verificationUrl, otpCode, lifetimeMinutes, cancellationToken);
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl())
+            .SendBackupEmailVerificationAsync(email, username, verificationUrl, otpCode, lifetimeMinutes, cancellationToken);
     }
 
     public async Task SendSubscriptionReceiptAsync(
@@ -110,22 +116,23 @@ public sealed class HttpApiActivationEmailSender(
     {
         var subject = $"Safe Passage Subscription Receipt ({receipt.ReferenceId})";
         var body = SmtpEmailSender.FormatReceiptBody(receipt);
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
 
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, receipt.RecipientEmail, receipt.Username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, receipt.RecipientEmail, receipt.Username, subject, body, cancellationToken, htmlBody);
             return;
         }
 
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, receipt.RecipientEmail, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, receipt.RecipientEmail, subject, body, cancellationToken, htmlBody);
             return;
         }
 
-        await new SmtpEmailSender(smtpOptions).SendSubscriptionReceiptAsync(receipt, cancellationToken);
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl()).SendSubscriptionReceiptAsync(receipt, cancellationToken);
     }
 
     public async Task SendSubscriptionExpirationReminderAsync(
@@ -134,22 +141,23 @@ public sealed class HttpApiActivationEmailSender(
     {
         const string subject = "Your Safe Passage subscription period is ending soon";
         var body = SmtpEmailSender.FormatSubscriptionExpirationReminderBody(reminder);
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
 
         var brevoApiKey = configuration["Brevo:ApiKey"];
         if (!string.IsNullOrWhiteSpace(brevoApiKey))
         {
-            await SendViaBrevoAsync(brevoApiKey, reminder.RecipientEmail, reminder.Username, subject, body, cancellationToken);
+            await SendViaBrevoAsync(brevoApiKey, reminder.RecipientEmail, reminder.Username, subject, body, cancellationToken, htmlBody);
             return;
         }
 
         var resendApiKey = configuration["Resend:ApiKey"];
         if (!string.IsNullOrWhiteSpace(resendApiKey))
         {
-            await SendViaResendAsync(resendApiKey, reminder.RecipientEmail, subject, body, cancellationToken);
+            await SendViaResendAsync(resendApiKey, reminder.RecipientEmail, subject, body, cancellationToken, htmlBody);
             return;
         }
 
-        await new SmtpEmailSender(smtpOptions).SendSubscriptionExpirationReminderAsync(reminder, cancellationToken);
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl()).SendSubscriptionExpirationReminderAsync(reminder, cancellationToken);
     }
 
     public async Task SendSignInOtpAsync(
@@ -180,7 +188,7 @@ public sealed class HttpApiActivationEmailSender(
             return;
         }
 
-        await new SmtpEmailSender(smtpOptions).SendSignInOtpAsync(
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl()).SendSignInOtpAsync(
             email, username, otpCode, lifetimeMinutes, isAdminLogin, cancellationToken);
     }
 
@@ -212,7 +220,7 @@ public sealed class HttpApiActivationEmailSender(
             return;
         }
 
-        await new SmtpEmailSender(smtpOptions).SendAdminOtpExpirationNoticeAsync(
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl()).SendAdminOtpExpirationNoticeAsync(
             email, username, expiresAt, isExpired, adminLoginUrl, cancellationToken);
     }
 
