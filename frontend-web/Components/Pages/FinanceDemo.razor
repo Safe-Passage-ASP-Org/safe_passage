@@ -82,7 +82,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="finance-notice" role="status">@Notice</div> }
             <form class="finance-login" @onsubmit="SignInAsync" @onsubmit:preventDefault="true">
-                <label for="finance-username">Username or email</label>
+                <label for="finance-username">Safe Passage username or email</label>
                 <input id="finance-username" @bind="Username" autocomplete="username" autocapitalize="none" required disabled="@Busy" />
                 <label for="finance-password">Password</label>
                 <input id="finance-password" type="password" @bind="Password" autocomplete="current-password" required disabled="@Busy" />

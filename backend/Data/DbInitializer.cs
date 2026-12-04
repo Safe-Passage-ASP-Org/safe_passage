@@ -14,9 +14,9 @@ public static class DbInitializer
     public static readonly Guid MobileApplicationId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     public static readonly Guid AdminApplicationId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     public static readonly Guid FinanceTestApplicationId = Guid.Parse("66666666-6666-6666-6666-666666666666");
-    public static readonly Guid FinanceDemoUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     public static readonly Guid TeamWorkspaceDemoApplicationId = Guid.Parse("88888888-8888-8888-8888-888888888888");
     public static readonly Guid LearningHubDemoApplicationId = Guid.Parse("99999999-9999-9999-9999-999999999999");
+    private static readonly Guid LegacyFinanceDemoUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
 
     public static void InitializeProductionBaseline(
         ApplicationDbContext dbContext,
@@ -32,7 +32,7 @@ public static class DbInitializer
         EnsureFinanceDemoApplication(dbContext, financeDemoLaunchUrl);
         EnsureDemoApplication(dbContext, TeamWorkspaceDemoApplicationId, "Team Workspace", "A fictional project workspace for demonstrating team application access and protected collaboration data.", "Work", teamWorkspaceLaunchUrl, "team-workspace");
         EnsureDemoApplication(dbContext, LearningHubDemoApplicationId, "Learning Hub", "A fictional learning portal for demonstrating protected course and student progress data.", "Education", learningHubLaunchUrl, "learning-hub");
-        EnsureFinanceDemoUser(dbContext, passwordHasher);
+        RemoveLegacyFinanceDemoUser(dbContext);
         EnsurePolicy(
             dbContext,
             "Require MFA and trusted devices",
@@ -78,7 +78,7 @@ public static class DbInitializer
         EnsureFinanceDemoApplication(dbContext, financeDemoLaunchUrl);
         EnsureDemoApplication(dbContext, TeamWorkspaceDemoApplicationId, "Team Workspace", "A fictional project workspace for demonstrating team application access and protected collaboration data.", "Work", teamWorkspaceLaunchUrl, "team-workspace");
         EnsureDemoApplication(dbContext, LearningHubDemoApplicationId, "Learning Hub", "A fictional learning portal for demonstrating protected course and student progress data.", "Education", learningHubLaunchUrl, "learning-hub");
-        EnsureFinanceDemoUser(dbContext, passwordHasher);
+        RemoveLegacyFinanceDemoUser(dbContext);
         EnsurePolicy(
             dbContext,
             "Require MFA and trusted devices",
@@ -445,55 +445,14 @@ public static class DbInitializer
         dbContext.SaveChanges();
     }
 
-    private static void EnsureFinanceDemoUser(ApplicationDbContext dbContext, IPasswordHasher<User> passwordHasher)
+    private static void RemoveLegacyFinanceDemoUser(ApplicationDbContext dbContext)
     {
-        const string username = "demoApp";
-        const string email = "demoapp@example.invalid";
-        var user = dbContext.Users.SingleOrDefault(candidate => candidate.Id == FinanceDemoUserId)
-            ?? dbContext.Users.SingleOrDefault(candidate => candidate.Username.ToUpper() == username.ToUpper());
+        var user = dbContext.Users.SingleOrDefault(candidate => candidate.Id == LegacyFinanceDemoUserId);
+        if (user is null) return;
 
-        if (user is null)
-        {
-            if (dbContext.Users.Any(candidate => candidate.Email.ToUpper() == email.ToUpper()))
-                return;
-
-            user = new User
-            {
-                Id = FinanceDemoUserId,
-                Username = username,
-                Email = email,
-                FullName = "Company Finance Demo",
-                Role = "User",
-                IsActive = true,
-                IsEmailVerified = true
-            };
-            dbContext.Users.Add(user);
-        }
-        else if (user.Id != FinanceDemoUserId)
-        {
-            // Never take over a separately registered account with the demo username.
-            return;
-        }
-
-        user.Username = username;
-        user.Email = email;
-        user.FullName = "Company Finance Demo";
-        user.Role = "User";
-        user.IsActive = true;
-        user.IsEmailVerified = true;
-        user.PasswordHash = passwordHasher.HashPassword(user, "demo12345");
-
-        if (dbContext.Applications.Any(application => application.Id == FinanceTestApplicationId)
-            && !dbContext.ApplicationUserAccesses.Any(access =>
-                access.ApplicationId == FinanceTestApplicationId && access.UserId == user.Id))
-        {
-            dbContext.ApplicationUserAccesses.Add(new ApplicationUserAccess
-            {
-                ApplicationId = FinanceTestApplicationId,
-                UserId = user.Id
-            });
-        }
-
+        dbContext.MfaSessions.RemoveRange(dbContext.MfaSessions.Where(session => session.UserId == user.Id));
+        dbContext.Devices.RemoveRange(dbContext.Devices.Where(device => device.UserId == user.Id));
+        dbContext.Users.Remove(user);
         dbContext.SaveChanges();
     }
 
