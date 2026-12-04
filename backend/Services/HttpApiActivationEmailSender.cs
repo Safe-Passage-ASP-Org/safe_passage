@@ -222,13 +222,20 @@ public sealed class HttpApiActivationEmailSender(
         if (!string.IsNullOrWhiteSpace(explicitLogoUrl))
             return explicitLogoUrl.Trim();
 
-        var frontendUrl = configuration["Facebook:FrontendUrl"]
-            ?? configuration["GitHub:FrontendUrl"]
-            ?? configuration["GitLab:FrontendUrl"];
-        if (!string.IsNullOrWhiteSpace(frontendUrl)
-            && Uri.TryCreate(frontendUrl.Trim(), UriKind.Absolute, out var uri)
-            && !uri.IsLoopback)
-            return $"{uri.GetLeftPart(UriPartial.Authority)}/favicon.png";
+        var frontendUrls = new[]
+        {
+            configuration["Frontend:BaseUrl"],
+            configuration["Facebook:FrontendUrl"],
+            configuration["GitHub:FrontendUrl"],
+            configuration["GitLab:FrontendUrl"]
+        };
+        foreach (var frontendUrl in frontendUrls)
+        {
+            if (!string.IsNullOrWhiteSpace(frontendUrl)
+                && Uri.TryCreate(frontendUrl.Trim(), UriKind.Absolute, out var uri)
+                && !uri.IsLoopback)
+                return $"{uri.GetLeftPart(UriPartial.Authority)}/favicon.png";
+        }
 
         return "https://safe-passage-web.onrender.com/favicon.png";
     }
