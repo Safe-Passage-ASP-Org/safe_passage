@@ -610,6 +610,32 @@ using (var scope = app.Services.CreateScope())
                 """;
             notificationCmd.ExecuteNonQuery();
 
+            using var accountActivationCmd = conn.CreateCommand();
+            accountActivationCmd.CommandText = """
+                ALTER TABLE "Users"
+                    ADD COLUMN IF NOT EXISTS "IsEmailVerified" boolean NOT NULL DEFAULT true,
+                    ADD COLUMN IF NOT EXISTS "FullName" character varying(200) NULL,
+                    ADD COLUMN IF NOT EXISTS "PhoneNumber" character varying(32) NULL;
+                CREATE TABLE IF NOT EXISTS "AccountActivationTokens" (
+                    "Id" uuid PRIMARY KEY,
+                    "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,
+                    "TokenHash" character varying(64) NOT NULL,
+                    "RequiresPasswordSetup" boolean NOT NULL DEFAULT true,
+                    "IsPasswordReset" boolean NOT NULL DEFAULT false,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    "ExpiresAt" timestamp with time zone NOT NULL,
+                    "UsedAt" timestamp with time zone NULL
+                );
+                ALTER TABLE "AccountActivationTokens"
+                    ADD COLUMN IF NOT EXISTS "RequiresPasswordSetup" boolean NOT NULL DEFAULT true,
+                    ADD COLUMN IF NOT EXISTS "IsPasswordReset" boolean NOT NULL DEFAULT false;
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_AccountActivationTokens_TokenHash"
+                    ON "AccountActivationTokens" ("TokenHash");
+                CREATE INDEX IF NOT EXISTS "IX_AccountActivationTokens_UserId_ExpiresAt"
+                    ON "AccountActivationTokens" ("UserId", "ExpiresAt");
+                """;
+            accountActivationCmd.ExecuteNonQuery();
+
             using var organizationCmd = conn.CreateCommand();
             organizationCmd.CommandText = """
                 CREATE TABLE IF NOT EXISTS "Organizations" (
