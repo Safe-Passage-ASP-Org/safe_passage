@@ -30,20 +30,7 @@ public sealed class HttpApiActivationEmailSenderTests
     {
         var handler = new CapturingHttpMessageHandler();
         using var httpClient = new HttpClient(handler);
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Brevo:ApiKey"] = provider == "Brevo" ? "test-api-key" : null,
-                ["Brevo:FromAddress"] = "no-reply@example.com",
-                ["Resend:ApiKey"] = provider == "Resend" ? "test-api-key" : null,
-                ["Frontend:BaseUrl"] = "https://safe-passage.example",
-                ["Facebook:FrontendUrl"] = "https://login.example"
-            })
-            .Build();
-        var sender = new HttpApiActivationEmailSender(
-            httpClient,
-            configuration,
-            Options.Create(new SmtpOptions()));
+        var sender = CreateSender(httpClient, provider);
 
         await SendEmailAsync(sender, emailType);
 
@@ -56,6 +43,82 @@ public sealed class HttpApiActivationEmailSenderTests
         Assert.DoesNotContain("https://login.example/favicon.png", html);
         if (emailType != "SignInOtp")
             Assert.Contains("<a href=\"https://safe-passage.example/", html);
+    }
+
+    [Theory]
+    [InlineData("Brevo")]
+    [InlineData("Resend")]
+    public async Task ActivationEmail_TranslatesProviderTransportFailure(string provider)
+    {
+        var handler = new ThrowingHttpMessageHandler(new HttpRequestException("Connection failed."));
+        using var httpClient = new HttpClient(handler);
+        var sender = CreateSender(httpClient, provider);
+
+        var exception = await Assert.ThrowsAsync<EmailDeliveryException>(() =>
+            sender.SendActivationEmailAsync(
+                "new-user@example.com",
+                "New User",
+                "https://safe-passage.example/activate?token=sample",
+                requiresPasswordSetup: false,
+                CancellationToken.None));
+
+        Assert.Contains(provider, exception.Message);
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ActivationEmail_TranslatesProviderTimeout()
+    {
+        var handler = new ThrowingHttpMessageHandler(new OperationCanceledException());
+        using var httpClient = new HttpClient(handler);
+        var sender = CreateSender(httpClient, "Brevo");
+
+        var exception = await Assert.ThrowsAsync<EmailDeliveryException>(() =>
+            sender.SendActivationEmailAsync(
+                "new-user@example.com",
+                "New User",
+                "https://safe-passage.example/activate?token=sample",
+                requiresPasswordSetup: false,
+                CancellationToken.None));
+
+        Assert.Contains("timed out", exception.Message);
+        Assert.IsType<OperationCanceledException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ActivationEmail_DoesNotTranslateCallerCancellation()
+    {
+        var handler = new ThrowingHttpMessageHandler(new OperationCanceledException());
+        using var httpClient = new HttpClient(handler);
+        var sender = CreateSender(httpClient, "Brevo");
+        using var cancellationSource = new CancellationTokenSource();
+        await cancellationSource.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sender.SendActivationEmailAsync(
+                "new-user@example.com",
+                "New User",
+                "https://safe-passage.example/activate?token=sample",
+                requiresPasswordSetup: false,
+                cancellationSource.Token));
+    }
+
+    private static HttpApiActivationEmailSender CreateSender(HttpClient httpClient, string provider)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Brevo:ApiKey"] = provider == "Brevo" ? "test-api-key" : null,
+                ["Brevo:FromAddress"] = "no-reply@example.com",
+                ["Resend:ApiKey"] = provider == "Resend" ? "test-api-key" : null,
+                ["Frontend:BaseUrl"] = "https://safe-passage.example",
+                ["Facebook:FrontendUrl"] = "https://login.example"
+            })
+            .Build();
+        return new HttpApiActivationEmailSender(
+            httpClient,
+            configuration,
+            Options.Create(new SmtpOptions()));
     }
 
     private static Task SendEmailAsync(HttpApiActivationEmailSender sender, string emailType) =>
@@ -114,5 +177,13 @@ public sealed class HttpApiActivationEmailSenderTests
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.Created);
         }
+    }
+
+    private sealed class ThrowingHttpMessageHandler(Exception exception) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromException<HttpResponseMessage>(exception);
     }
 }

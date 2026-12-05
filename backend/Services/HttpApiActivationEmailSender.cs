@@ -281,7 +281,7 @@ public sealed class HttpApiActivationEmailSender(
                 htmlContent
             });
 
-        using var response = await httpClient.SendAsync(request, cancellationToken);
+        using var response = await SendEmailRequestAsync(request, cancellationToken, "Brevo");
         if (!response.IsSuccessStatusCode)
         {
             var detail = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -318,11 +318,30 @@ public sealed class HttpApiActivationEmailSender(
                 html
             });
 
-        using var response = await httpClient.SendAsync(request, cancellationToken);
+        using var response = await SendEmailRequestAsync(request, cancellationToken, "Resend");
         if (!response.IsSuccessStatusCode)
         {
             var detail = await response.Content.ReadAsStringAsync(cancellationToken);
             throw new EmailDeliveryException($"Resend email delivery failed ({(int)response.StatusCode}): {detail}");
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendEmailRequestAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken,
+        string provider)
+    {
+        try
+        {
+            return await httpClient.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new EmailDeliveryException($"{provider} email delivery could not reach the provider.", exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new EmailDeliveryException($"{provider} email delivery timed out.", exception);
         }
     }
 }
