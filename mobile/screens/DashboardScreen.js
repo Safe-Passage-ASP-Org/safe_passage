@@ -36,8 +36,10 @@ export default function DashboardScreen({ navigation, route }) {
     try {
       const currentDeviceId = await getCurrentDeviceId();
       await storeApprovalDeviceId(currentDeviceId);
+      const token = await getToken();
+      if (token) await startMfaRealtime();
       const deviceId = approvalDeviceId ?? currentDeviceId;
-      if (sessionToken && !(await getToken())) {
+      if (sessionToken && !token) {
         if (isActive()) {
           setRecentActivity([]);
           setActivityError('');

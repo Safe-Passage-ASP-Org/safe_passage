@@ -1,8 +1,7 @@
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { BASE_URL } from '../config';
 import { getToken } from './AuthService';
-import { storeApprovalDeviceId, getUserIdFromToken } from './DeviceSigningService';
-import { getCurrentDeviceId } from './DeviceService';
+import { getApprovalDeviceId, getUserIdFromToken } from './DeviceSigningService';
 
 let connection;
 let activeDeviceId;
@@ -18,8 +17,7 @@ export function setMfaRequestHandler(handler) {
 export async function startMfaRealtime() {
   stopped = false;
   const token = await getToken();
-  const deviceId = await getCurrentDeviceId();
-  await storeApprovalDeviceId(deviceId);
+  const deviceId = await getApprovalDeviceId();
   const userId = getUserIdFromToken(token);
   if (!token || !deviceId || !userId) return false;
 
