@@ -21,16 +21,18 @@
     </section>
 }
 @if (Loading) { <p class="apps-state" role="status">Loading applications…</p> }
-else if (RegisteredApplications.Count == 0) { <div class="sp-card apps-state">No applications are registered.</div> }
-else if (!FilteredApplications.Any()) { <div class="sp-card apps-state">No applications match “@SearchTerm”. Try another search.</div> }
 else
 {
     @foreach (var group in ApplicationGroups)
     {
-        @if (group.Applications.Count > 0)
-        {
-            <section class="application-group" aria-labelledby="@group.Id">
-                <h2 class="application-group-title" id="@group.Id">@group.Title</h2>
+        <section class="application-group" aria-labelledby="@group.Id">
+            <h2 class="application-group-title" id="@group.Id">@group.Title <span>(@group.Applications.Count)</span></h2>
+            @if (group.Applications.Count == 0)
+            {
+                <div class="sp-card apps-state">@(string.IsNullOrWhiteSpace(SearchTerm) ? "No applications in this category." : "No applications in this category match your search.")</div>
+            }
+            else
+            {
                 <div class="apps-grid">
                 @foreach (var app in group.Applications)
                 {
@@ -47,8 +49,8 @@ else
                         <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button></div></article>
                 }
                 </div>
-            </section>
-        }
+            }
+        </section>
     }
 }
 
