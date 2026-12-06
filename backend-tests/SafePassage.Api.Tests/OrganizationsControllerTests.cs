@@ -75,7 +75,7 @@ public sealed class OrganizationsControllerTests
     }
 
     [Fact]
-    public async Task FreeUserCannotAccessOrganizationEndpoints()
+    public async Task FreeUserSeesAnEmptyOrganizationList()
     {
         await using var database = await CreateDatabaseAsync();
         var user = NewUser("free-user");
@@ -85,9 +85,9 @@ public sealed class OrganizationsControllerTests
         var result = await CreateController(database, user.Id, subscriptionIsPro: false)
             .GetMine(CancellationToken.None);
 
-        var error = Assert.IsType<ObjectResult>(result.Result);
-        Assert.Equal(StatusCodes.Status403Forbidden, error.StatusCode);
-        Assert.Equal("Pro plan required", error.Value!.GetType().GetProperty("Title")!.GetValue(error.Value));
+        var organizations = Assert.IsAssignableFrom<IReadOnlyList<OrganizationsController.OrganizationSummary>>(
+            Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Empty(organizations);
     }
 
     [Fact]

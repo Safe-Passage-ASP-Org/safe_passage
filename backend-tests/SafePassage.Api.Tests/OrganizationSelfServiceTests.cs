@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SafePassage.Api.Contracts.Subscriptions;
 using SafePassage.Api.Controllers;
 using SafePassage.Api.Data;
 using SafePassage.Api.Models;
@@ -39,7 +40,7 @@ public sealed class OrganizationSelfServiceTests
     }
 
     [Fact]
-    public async Task Create_RequiresActiveSubscription()
+    public async Task Create_RequiresProEntitlement()
     {
         await using var dbContext = CreateDbContext();
         var user = new User { Id = Guid.NewGuid(), Username = "free", Email = "free@example.com" };
@@ -214,8 +215,14 @@ public sealed class OrganizationSelfServiceTests
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod?.Name == nameof(ISubscriptionService.HasActiveEntitlementAsync))
-                return Task.FromResult(HasEntitlement);
+            if (targetMethod?.Name == nameof(ISubscriptionService.GetUserEntitlementsAsync))
+                return Task.FromResult(new SubscriptionEntitlementsResponse(
+                    HasEntitlement ? "pro-monthly" : "free",
+                    HasEntitlement,
+                    HasEntitlement ? null : 2,
+                    HasEntitlement ? null : 5,
+                    HasEntitlement ? 90 : 7,
+                    HasEntitlement));
 
             throw new NotSupportedException($"Unexpected subscription call: {targetMethod?.Name}");
         }
