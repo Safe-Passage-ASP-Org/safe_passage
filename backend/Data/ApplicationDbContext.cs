@@ -191,6 +191,15 @@ public sealed class ApplicationDbContext(
             return true;
         }
 
+        if (action.Contains("new device sign-in"))
+        {
+            category = "Security";
+            title = "Sign-in from a different device";
+            message = activity.Resource;
+            href = "/activity-logs";
+            return true;
+        }
+
         if (action.Contains("device trusted") || action.Contains("device revoked")
             || action.Contains("device registered") || action.Contains("first device enrollment")
             || action.Contains("device posture updated") || action.Contains("device signing key enrolled")
@@ -535,6 +544,7 @@ public sealed class ApplicationDbContext(
             entity.HasIndex(session => session.ExpiresAt);
             entity.Property(session => session.SessionToken).HasMaxLength(512).IsRequired();
             entity.Property(session => session.Purpose).HasMaxLength(64).IsRequired();
+            entity.Property(session => session.RequestDeviceId).HasMaxLength(256);
             entity.Property(session => session.Status).HasConversion<string>().HasMaxLength(32);
             entity.HasOne(session => session.User).WithMany(user => user.MfaSessions)
                 .HasForeignKey(session => session.UserId).OnDelete(DeleteBehavior.Restrict);

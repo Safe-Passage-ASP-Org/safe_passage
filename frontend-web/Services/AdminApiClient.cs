@@ -23,12 +23,12 @@ public sealed class AdminApiClient(HttpClient http)
         || string.Equals(CurrentRole, "Administrator", StringComparison.OrdinalIgnoreCase)
         || string.Equals(CurrentRole, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<LoginResult> LoginAsync(string username, string password, CancellationToken cancellationToken = default)
+    public async Task<LoginResult> LoginAsync(string username, string password, string? clientDeviceId = null, CancellationToken cancellationToken = default)
     {
         HttpResponseMessage response;
         try
         {
-            response = await http.PostAsJsonAsync("api/auth/login", new { username, password, webUserPortal = true }, cancellationToken);
+            response = await http.PostAsJsonAsync("api/auth/login", new { username, password, webUserPortal = true, clientDeviceId }, cancellationToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

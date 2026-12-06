@@ -22,6 +22,19 @@ public sealed class UserNotificationsController(
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
+        var now = DateTimeOffset.UtcNow;
+        var hasProPlan = await dbContext.UserSubscriptions.AnyAsync(subscription =>
+            subscription.UserId == userId
+            && subscription.Status == SubscriptionStatus.Active
+            && (subscription.PlanCode == "pro-monthly" || subscription.PlanCode == "pro-annual")
+            && (subscription.CurrentPeriodEnd == null || subscription.CurrentPeriodEnd > now), cancellationToken);
+        if (hasProPlan)
+        {
+            await dbContext.UserNotifications
+                .Where(notification => notification.UserId == userId && notification.Category == "UpgradeReminder")
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
         var notifications = await dbContext.UserNotifications.AsNoTracking()
             .Where(notification => notification.UserId == userId)
             .OrderByDescending(notification => notification.CreatedAt)

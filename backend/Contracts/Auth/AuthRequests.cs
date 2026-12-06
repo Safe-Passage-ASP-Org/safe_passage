@@ -16,6 +16,10 @@ public sealed record LoginRequest
     /// <summary>Indicates that this sign-in is from the web user portal, which excludes administrator accounts.</summary>
     public bool WebUserPortal { get; init; }
 
+    /// <summary>A stable client identifier used to alert the account owner when sign-in moves to another device.</summary>
+    [StringLength(256)]
+    public string? ClientDeviceId { get; init; }
+
     /// <summary>The requesting device's registered hardware fingerprint, when available.</summary>
     [StringLength(256)]
     public string? DeviceId { get; init; }

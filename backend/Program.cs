@@ -84,6 +84,7 @@ builder.Services.AddHttpClient<IActivationEmailSender, HttpApiActivationEmailSen
 builder.Services.AddHttpClient<ISubscriptionExpirationEmailSender, HttpApiActivationEmailSender>();
 builder.Services.AddHttpClient<IAdminOtpExpirationEmailSender, HttpApiActivationEmailSender>();
 builder.Services.AddHostedService<SubscriptionExpirationReminderWorker>();
+builder.Services.AddHostedService<FreePlanUpgradeReminderWorker>();
 builder.Services.AddHostedService<AdminOtpExpirationWorker>();
 builder.Services.AddScoped<IAccountActivationService, AccountActivationService>();
 builder.Services.AddScoped<IAdminEmailLoginService, AdminEmailLoginService>();
@@ -768,7 +769,9 @@ using (var scope = app.Services.CreateScope())
                 CREATE INDEX IF NOT EXISTS "IX_ApplicationAccessRequests_UserId_RequestedAt"
                     ON "ApplicationAccessRequests" ("UserId", "RequestedAt");
                 ALTER TABLE "MfaSessions"
-                    ADD COLUMN IF NOT EXISTS "Purpose" character varying(64) NOT NULL DEFAULT 'Login';
+                    ADD COLUMN IF NOT EXISTS "Purpose" character varying(64) NOT NULL DEFAULT 'Login',
+                    ADD COLUMN IF NOT EXISTS "RequestDeviceId" character varying(256) NULL,
+                    ADD COLUMN IF NOT EXISTS "SignInActivityRecordedAt" timestamp with time zone NULL;
                 CREATE TABLE IF NOT EXISTS "VaultSites" (
                     "Id" uuid PRIMARY KEY,
                     "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,

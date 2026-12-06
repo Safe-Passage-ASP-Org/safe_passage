@@ -106,6 +106,7 @@ public sealed class AuthFlowService(
                 {
                     signingDevice.LastActiveDate = DateTimeOffset.UtcNow;
                     AddActivity(user.Id, "Login", "Trusted mobile device proved possession of its signing key", ActivityLogStatus.Success, signingDevice.DeviceId);
+                    await RecordSuccessfulSignInAsync(user.Id, request.DeviceId ?? request.ClientDeviceId ?? signingDevice.DeviceId, cancellationToken);
                     await dbContext.SaveChangesAsync(cancellationToken);
                     return AuthFlowResult<LoginResponse>.Success(new(
                         false,
@@ -123,6 +124,7 @@ public sealed class AuthFlowService(
         if (policy.IsValid && !policy.RequiresStepUp)
         {
             AddActivity(user.Id, "Login", "MFA not required by enforced policy", ActivityLogStatus.Success);
+            await RecordSuccessfulSignInAsync(user.Id, request.DeviceId ?? request.ClientDeviceId, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             return AuthFlowResult<LoginResponse>.Success(new(
                 false,
@@ -149,6 +151,7 @@ public sealed class AuthFlowService(
             {
                 trustedDevice.LastActiveDate = DateTimeOffset.UtcNow;
                 AddActivity(user.Id, "Login", "Trusted-device MFA bypass allowed by policy", ActivityLogStatus.Success, trustedDevice.DeviceId);
+                await RecordSuccessfulSignInAsync(user.Id, request.DeviceId ?? request.ClientDeviceId ?? trustedDevice.DeviceId, cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return AuthFlowResult<LoginResponse>.Success(new(
                     false,
@@ -199,6 +202,7 @@ public sealed class AuthFlowService(
             DeviceId = device.Id,
             SessionToken = HashSessionToken(sessionToken),
             Status = MfaSessionStatus.Pending,
+            RequestDeviceId = ResolveRequestDeviceId(request.DeviceId ?? request.ClientDeviceId),
             CreatedAt = now,
             ExpiresAt = expiresAt
         };
@@ -262,6 +266,7 @@ public sealed class AuthFlowService(
         if (!policy.RequiresStepUp)
         {
             AddActivity(user.Id, "Login", $"{provider} sign-in", ActivityLogStatus.Success);
+            await RecordSuccessfulSignInAsync(user.Id, null, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             return AuthFlowResult<LoginResponse>.Success(new(
                 false, null, null, null, null, jwtTokenService.CreateAccessToken(user), "Bearer",
@@ -295,7 +300,7 @@ public sealed class AuthFlowService(
         {
             Id = Guid.NewGuid(), UserId = user.Id, DeviceId = device.Id,
             SessionToken = HashSessionToken(sessionToken), Status = MfaSessionStatus.Pending,
-            Purpose = "AdminEmailLogin", CreatedAt = now, ExpiresAt = expiresAt
+            Purpose = "Login", RequestDeviceId = ResolveRequestDeviceId(null), CreatedAt = now, ExpiresAt = expiresAt
         };
         dbContext.MfaSessions.Add(session);
         AddActivity(user.Id, "Login", $"{provider} accepted; MFA pending", ActivityLogStatus.Success);
@@ -682,6 +687,18 @@ public sealed class AuthFlowService(
 
             if (session.Status == MfaSessionStatus.Approved)
             {
+                if (string.Equals(session.Purpose, "Login", StringComparison.Ordinal)
+                    && session.SignInActivityRecordedAt is null)
+                {
+                    var trackedSession = await FindSessionByIdAsync(session.Id, cancellationToken);
+                    if (trackedSession?.SignInActivityRecordedAt is null)
+                    {
+                        await RecordSuccessfulSignInAsync(session.UserId, session.RequestDeviceId, cancellationToken);
+                        trackedSession!.SignInActivityRecordedAt = DateTimeOffset.UtcNow;
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                    }
+                }
+
                 var deviceId = await dbContext.Devices.AsNoTracking()
                     .Where(candidate => candidate.Id == session.DeviceId && candidate.Status == DeviceStatus.Active)
                     .Select(candidate => candidate.DeviceId)
@@ -860,6 +877,11 @@ public sealed class AuthFlowService(
 
         cache.Remove(otpKey);
         session.Status = MfaSessionStatus.Approved;
+        if (string.Equals(session.Purpose, "Login", StringComparison.Ordinal))
+        {
+            await RecordSuccessfulSignInAsync(session.UserId, session.RequestDeviceId, cancellationToken);
+            session.SignInActivityRecordedAt = DateTimeOffset.UtcNow;
+        }
         AddActivity(session.UserId, "MFA", "Email OTP verification", ActivityLogStatus.Success);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -916,6 +938,50 @@ public sealed class AuthFlowService(
             IpAddress = BuildMfaRequestContext().IpAddress,
             Status = status
         });
+
+    private async Task RecordSuccessfulSignInAsync(Guid userId, string? requestDeviceId, CancellationToken cancellationToken)
+    {
+        var deviceId = ResolveRequestDeviceId(requestDeviceId);
+        var previousDeviceId = await dbContext.ActivityLogs.AsNoTracking()
+            .Where(activity => activity.UserId == userId
+                && activity.Action == "Sign-in Device Seen"
+                && activity.Status == ActivityLogStatus.Success)
+            .OrderByDescending(activity => activity.Timestamp)
+            .Select(activity => activity.DeviceId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (previousDeviceId is null)
+        {
+            previousDeviceId = await dbContext.ActivityLogs.AsNoTracking()
+                .Where(activity => activity.UserId == userId
+                    && activity.Action == "Login"
+                    && activity.Status == ActivityLogStatus.Success)
+                .OrderByDescending(activity => activity.Timestamp)
+                .Select(activity => activity.DeviceId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        var context = BuildMfaRequestContext();
+
+        AddActivity(userId, "Sign-in Device Seen", context.OperatingSystem ?? "Sign-in", ActivityLogStatus.Success, deviceId);
+        if (previousDeviceId is not null && !string.Equals(previousDeviceId, deviceId, StringComparison.Ordinal))
+        {
+            AddActivity(
+                userId,
+                "New Device Sign-in",
+                $"A sign-in was completed from a different device ({context.OperatingSystem ?? "unrecognized device"}). Review your recent activity and devices if this wasn't you.",
+                ActivityLogStatus.Success,
+                deviceId);
+        }
+    }
+
+    private string ResolveRequestDeviceId(string? requestDeviceId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestDeviceId))
+            return requestDeviceId.Trim();
+
+        var userAgent = httpContextAccessor?.HttpContext?.Request.Headers.UserAgent.ToString();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(userAgent ?? "unknown-client")));
+        return $"web:{fingerprint[..32]}";
+    }
 
     private static bool IsAdministrator(string role) =>
         string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)

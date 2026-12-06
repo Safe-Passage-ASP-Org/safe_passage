@@ -15,6 +15,8 @@ public sealed class MfaSession
     public Guid DeviceId { get; set; }
     public string SessionToken { get; set; } = string.Empty;
     public string Purpose { get; set; } = "Login";
+    public string? RequestDeviceId { get; set; }
+    public DateTimeOffset? SignInActivityRecordedAt { get; set; }
     public MfaSessionStatus Status { get; set; } = MfaSessionStatus.Pending;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }

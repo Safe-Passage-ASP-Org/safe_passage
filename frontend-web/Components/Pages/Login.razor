@@ -324,13 +324,24 @@
         Error = "";
         try
         {
-            var result = await Api.LoginAsync(Credentials.Username.Trim(), Credentials.Password);
+            var clientDeviceId = await GetClientDeviceIdAsync();
+            var result = await Api.LoginAsync(Credentials.Username.Trim(), Credentials.Password, clientDeviceId);
             if (result.MfaRequired && !string.IsNullOrWhiteSpace(result.SessionToken))
                 await SavePendingMfaAsync(result.SessionToken);
             await ContinueLoginAsync(result);
         }
         catch (Exception exception) { Error = exception.Message; }
         finally { Busy = false; }
+    }
+
+    private async Task<string> GetClientDeviceIdAsync()
+    {
+        const string storageKey = "safePassage.clientDeviceId";
+        var deviceId = await JS.InvokeAsync<string?>("localStorage.getItem", storageKey);
+        if (!string.IsNullOrWhiteSpace(deviceId)) return deviceId;
+        deviceId = $"web:{Guid.NewGuid():N}";
+        await JS.InvokeVoidAsync("localStorage.setItem", storageKey, deviceId);
+        return deviceId;
     }
 
     private async Task SendMfaOtpAsync()
