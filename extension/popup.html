@@ -24,6 +24,9 @@
     .password-toggle { width: auto; min-width: 48px; margin-bottom: 8px; padding: 0 10px; background: #171a1e; }
     .approval-copy { margin: 0 0 10px; color: #aab4bf; font-size: 11px; line-height: 1.45; }
     .section-title { margin: 18px 0 6px; }
+    .upgrade-prompt { margin-top: 12px; padding: 12px; border: 1px solid #3b4e82; border-radius: 8px; background: #171d2d; }
+    .upgrade-prompt p { margin: 0 0 8px; color: #c4cce0; line-height: 1.45; }
+    .upgrade-prompt a { color: #9ab6ff; font-weight: 600; }
     .hidden { display: none; }
   </style>
 </head>
@@ -37,6 +40,10 @@
     <input id="loginUser" type="text" autocomplete="username" placeholder="Safe Passage username or email" />
     <input id="loginPass" type="password" autocomplete="current-password" placeholder="Safe Passage password" />
     <button id="loginBtn" type="button">Sign in and send mobile approval</button>
+    <div id="upgradePrompt" class="upgrade-prompt hidden">
+      <p>Browser-extension website protection is included with Safe Passage Pro.</p>
+      <a href="https://safe-passage-web.onrender.com/subscription" target="_blank" rel="noopener">Upgrade to Pro</a>
+    </div>
   </div>
 
   <div id="signedInView" class="hidden">

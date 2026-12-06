@@ -28,6 +28,7 @@ async function refresh() {
   const statusMsg = document.getElementById('statusMsg');
   const loginView = document.getElementById('loginView');
   const signedInView = document.getElementById('signedInView');
+  const upgradePrompt = document.getElementById('upgradePrompt');
 
   const res = await send({ type: 'GET_STATE' });
   if (!res?.ok) {
@@ -38,12 +39,16 @@ async function refresh() {
   document.getElementById('apiUrl').value = res.apiUrl;
 
   if (!res.signedIn) {
-    statusMsg.textContent = 'Not signed in.';
+    statusMsg.textContent = res.proRequired
+      ? 'Browser-extension website protection requires Safe Passage Pro.'
+      : 'Not signed in.';
+    upgradePrompt.classList.toggle('hidden', !res.proRequired);
     loginView.classList.remove('hidden');
     signedInView.classList.add('hidden');
     return;
   }
 
+  upgradePrompt.classList.add('hidden');
   statusMsg.textContent = `Connected to ${res.apiUrl}`;
   loginView.classList.add('hidden');
   signedInView.classList.remove('hidden');
@@ -119,6 +124,7 @@ async function signInToExtension() {
   btn.disabled = false;
   if (!res?.ok) {
     statusMsg.textContent = res?.error || 'Login failed';
+    document.getElementById('upgradePrompt').classList.toggle('hidden', !res?.proRequired);
     return;
   }
   document.getElementById('loginPass').value = '';

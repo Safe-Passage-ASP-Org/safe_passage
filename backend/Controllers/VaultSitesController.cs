@@ -121,6 +121,8 @@ public sealed class VaultSitesController(
     }
 
     [HttpGet("{id:guid}/credentials")]
+    [ProducesResponseType<VaultSiteCredentials>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<VaultSiteCredentials>> GetCredentials(Guid id, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)
@@ -130,23 +132,16 @@ public sealed class VaultSitesController(
             || expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Mobile approval required", detail: "Approve this site sign-in on your trusted mobile device first.");
 
+        var entitlements = await GetEntitlementsAsync(userId, cancellationToken);
+        if (!entitlements.IsPro)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
+                detail: "Browser-extension website protection is a Pro feature. Upgrade to Pro to continue.");
+
         var site = await dbContext.VaultSites.AsNoTracking().SingleOrDefaultAsync(
             candidate => candidate.Id == id && candidate.UserId == userId && candidate.VerificationStatus == "Verified", cancellationToken);
         if (site is null) return NotFound(new { message = "This saved site is not verified or is unavailable." });
         if (!BrowserAccessTokenScope.AllowsOrigin(User, site.Origin))
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Site access denied", detail: "This authorization is for a different website.");
-        var entitlements = await GetEntitlementsAsync(userId, cancellationToken);
-        if (!entitlements.IsPro && entitlements.MaxSavedSites is { } siteLimit)
-        {
-            var savedSiteIds = await dbContext.VaultSites.AsNoTracking()
-                .Where(candidate => candidate.UserId == userId)
-                .OrderBy(candidate => candidate.Name)
-                .Select(candidate => candidate.Id)
-                .ToListAsync(cancellationToken);
-            if (savedSiteIds.IndexOf(id) >= siteLimit)
-                return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Saved website is over the Free plan limit",
-                    detail: $"The Free plan includes the first {siteLimit} saved websites. Upgrade to Pro to use this website in the extension.");
-        }
         var secret = protector.Unprotect(site.EncryptedTotpSecret);
         var code = string.IsNullOrEmpty(secret) || !entitlements.CanGenerateTotpCodes
             ? null

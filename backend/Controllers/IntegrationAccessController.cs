@@ -20,7 +20,8 @@ public sealed class IntegrationAccessController(
     ApplicationDbContext dbContext,
     ApplicationCredentialProtector credentialProtector,
     IMemoryCache cache,
-    IJwtTokenService jwtTokenService) : ControllerBase
+    IJwtTokenService jwtTokenService,
+    ISubscriptionService subscriptionService) : ControllerBase
 {
     [HttpGet("{applicationId:guid}/credentials")]
     [ProducesResponseType<ApplicationCredentials>(StatusCodes.Status200OK)]
@@ -36,6 +37,9 @@ public sealed class IntegrationAccessController(
             || !long.TryParse(User.FindFirstValue("auth_context_expires_at"), out var contextExpiry)
             || contextExpiry <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Mobile approval required", detail: "Approve this application sign-in on your trusted mobile device first.");
+
+        if (!await IsProUserAsync(userId, cancellationToken))
+            return ProPlanRequired();
 
         var application = await dbContext.Applications.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.Id == applicationId, cancellationToken);
@@ -55,6 +59,7 @@ public sealed class IntegrationAccessController(
     [HttpPost("verify")]
     [ProducesResponseType<ApplicationAccessVerificationResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<ApplicationAccessVerificationResult>> Verify(
         [FromBody] AccessVerificationRequest request,
@@ -77,6 +82,11 @@ public sealed class IntegrationAccessController(
         var userClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (!Guid.TryParse(userClaim, out var userId))
             return Unauthorized();
+
+        if ((scopedOrigin is not null
+                || string.Equals(User.FindFirstValue("auth_context"), "BrowserAppAccess", StringComparison.Ordinal))
+            && !await IsProUserAsync(userId, cancellationToken))
+            return ProPlanRequired();
 
         var result = await accessVerificationService.VerifyAsync(
             userId,
@@ -108,6 +118,9 @@ public sealed class IntegrationAccessController(
         var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (!Guid.TryParse(rawUserId, out var userId))
             return Unauthorized();
+
+        if (!await IsProUserAsync(userId, cancellationToken))
+            return ProPlanRequired();
 
         if (!TryNormalizeOrigin(request.Origin, out var origin))
             return BadRequest(new { message = "A valid HTTP or HTTPS site origin is required." });
@@ -227,6 +240,9 @@ public sealed class IntegrationAccessController(
         if (!Guid.TryParse(userClaim, out var userId))
             return Unauthorized();
 
+        if (!await IsProUserAsync(userId, cancellationToken))
+            return ProPlanRequired();
+
         if (!Uri.TryCreate(request.Origin, UriKind.Absolute, out var requestedUri)
             || (requestedUri.Scheme != Uri.UriSchemeHttp && requestedUri.Scheme != Uri.UriSchemeHttps))
         {
@@ -283,6 +299,14 @@ public sealed class IntegrationAccessController(
 
         return Problem(statusCode: statusCode, title: title, detail: detail);
     }
+
+    private async Task<bool> IsProUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        (await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken)).IsPro;
+
+    private ObjectResult ProPlanRequired() => Problem(
+        statusCode: StatusCodes.Status403Forbidden,
+        title: "Pro plan required",
+        detail: "Browser-extension website protection is a Pro feature. Upgrade to Pro to continue.");
 
     public sealed record AccessVerificationRequest(Guid ApplicationId);
     public sealed record ApplicationCredentials(string Username, string Password);
