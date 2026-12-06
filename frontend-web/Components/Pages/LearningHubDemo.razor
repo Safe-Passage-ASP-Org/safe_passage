@@ -1,4 +1,4 @@
-@page "/learning-hub"
+﻿@page "/learning-hub"
 @layout AuthLayout
 @using SafePassage.Web.Components.Shared
 
@@ -9,7 +9,7 @@
 </HeadContent>
 
 <DemoAppShell ApplicationId="@ApplicationId" ApplicationName="Learning Hub"
-              Initials="LH" Accent="#6b3e91" AccentSoft="#f1eafb" SectionLabel="LEARNING HUB · LH / 03"
+              Initials="LH" Accent="#6b3e91" AccentSoft="#f1eafb" SectionLabel="LEARNING HUB Â· LH / 03"
               WorkspaceTitle="Your learning dashboard" LoginHeading="Keep learning securely."
               LoginDescription="Sign in with your Safe Passage account to access this fictional learning portal." LockMark="L">
     <AuthorizedContent Context="username">
@@ -23,10 +23,7 @@
             <article class="course-row"><span class="course-art teal">SC</span><div><small>SECURITY</small><strong>Security Awareness Essentials</strong><span class="course-progress"><i style="width:45%"></i></span></div><b>45%</b></article>
             <article class="course-row"><span class="course-art gold">DP</span><div><small>DATA</small><strong>Working with Data Responsibly</strong><span class="course-progress"><i style="width:18%"></i></span></div><b>18%</b></article>
         </section>
-        <section class="learning-next"><div><span class="learning-next-icon">✦</span><div><small>NEXT LIVE SESSION</small><strong>Building accessible web experiences</strong><span>Thursday · 2:30 PM · 45 minutes</span></div></div><span class="session-pill">Upcoming</span></section>
-        <style>
-            .learning-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.learning-stats article{display:grid;gap:7px;padding:17px;border:1px solid #e0e8e2;border-radius:8px;background:#fff}.learning-stats span,.learning-stats small{color:#78857c;font-size:10px}.learning-stats strong{color:#4d3565;font-size:23px}.learning-courses{margin-top:13px;padding:17px;border:1px solid #e0e8e2;border-radius:8px;background:#fff}.learning-courses>header{display:flex;justify-content:space-between;align-items:center;padding-bottom:13px;border-bottom:1px solid #edf1ed}.learning-courses h2{margin:0;color:#423052;font-size:13px}.learning-courses header p{margin:4px 0 0;color:#859188;font-size:9px}.learning-courses header>span{color:#927aab;font-size:8px;font-weight:750;letter-spacing:.8px}.course-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #f0f3f0}.course-row:last-child{border-bottom:0}.course-art{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:8px;color:#fff;font-size:10px;font-weight:800}.course-art.purple{background:#7c56a4}.course-art.teal{background:#278f88}.course-art.gold{background:#c19543}.course-row>div{display:grid;gap:5px;flex:1;min-width:0}.course-row>div>small{color:#927aab;font-size:8px;font-weight:750;letter-spacing:.8px}.course-row strong{color:#40344a;font-size:10px}.course-row>b{color:#72538b;font-size:9px}.course-progress{height:4px;margin-top:2px;border-radius:5px;background:#f0edf3}.course-progress i{display:block;height:100%;border-radius:5px;background:#805ca4}.learning-next{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:13px;padding:16px;border:1px solid #e7deef;border-radius:8px;background:#faf7fc}.learning-next>div{display:flex;align-items:center;gap:11px}.learning-next-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#efe6f6;color:#714994}.learning-next>div>div{display:grid;gap:4px}.learning-next small{color:#927aab;font-size:8px;font-weight:750;letter-spacing:.7px}.learning-next strong{color:#43334f;font-size:10px}.learning-next>div>div>span{color:#849087;font-size:9px}.session-pill{padding:5px 9px;border-radius:20px;background:#eee7f5;color:#714994;font-size:8px;font-weight:700}@@media(max-width:700px){.learning-stats{grid-template-columns:1fr}.learning-next{align-items:flex-start;flex-direction:column}}
-        </style>
+        <section class="learning-next"><div><span class="learning-next-icon">âœ¦</span><div><small>NEXT LIVE SESSION</small><strong>Building accessible web experiences</strong><span>Thursday Â· 2:30 PM Â· 45 minutes</span></div></div><span class="session-pill">Upcoming</span></section>
     </AuthorizedContent>
 </DemoAppShell>
 

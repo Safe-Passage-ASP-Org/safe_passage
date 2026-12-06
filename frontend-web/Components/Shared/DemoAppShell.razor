@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject SafePassage.Web.Services.AdminApiClient Api
 @inject IConfiguration Configuration
 
@@ -17,8 +17,8 @@
                 <div><span class="demo-eyebrow">@SectionLabel</span><h1>@WorkspaceTitle</h1><p>Welcome, @SignedInAs</p></div>
                 <button class="demo-secondary" type="button" @onclick="SignOut">Sign out</button>
             </div>
-            <div class="demo-authorized-banner" role="status"><span class="demo-authorized-check">✓</span><span><strong>Application access verified</strong><small>Safe Passage authorized @ApplicationName for this session.</small></span><b>SECURE</b></div>
-            <p class="demo-sample-note">Sample workspace · Fictional information for project demonstration only.</p>
+            <div class="demo-authorized-banner" role="status"><span class="demo-authorized-check">âœ“</span><span><strong>Application access verified</strong><small>Safe Passage authorized @ApplicationName for this session.</small></span><b>SECURE</b></div>
+            <p class="demo-sample-note">Sample workspace Â· Fictional information for project demonstration only.</p>
             @if (AuthorizedContent is not null)
             {
                 @AuthorizedContent(SignedInAs)
@@ -29,7 +29,7 @@
     {
         <section class="demo-auth-card" aria-labelledby="demo-mfa-title">
             <span class="demo-eyebrow">SAFE PASSAGE APPROVAL</span>
-            <div class="demo-lock">✓</div>
+            <div class="demo-lock">âœ“</div>
             <h1 id="demo-mfa-title">Approve this sign-in</h1>
             <p>Open Safe Passage on your trusted mobile device and approve the @ApplicationName request. This page will continue after approval.</p>
             @if (!string.IsNullOrWhiteSpace(Error))
@@ -38,7 +38,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="demo-notice" role="status">@Notice</div> }
             <div class="demo-pending"><span class="demo-spinner"></span><span><strong>Waiting for mobile approval</strong><small>Keep this page open while you approve the request.</small></span></div>
-            <button class="demo-link-button" type="button" @onclick="ResendApprovalAsync" disabled="@Busy">@(Busy ? "Sending…" : "Resend approval request")</button>
+            <button class="demo-link-button" type="button" @onclick="ResendApprovalAsync" disabled="@Busy">@(Busy ? "Sendingâ€¦" : "Resend approval request")</button>
             <button class="demo-secondary demo-full" type="button" @onclick="CancelMfa">Cancel sign-in</button>
         </section>
     }
@@ -59,17 +59,14 @@
                 <input id="demo-username" @bind="Username" autocomplete="username" autocapitalize="none" required disabled="@Busy" />
                 <label for="demo-password">Password</label>
                 <input id="demo-password" type="password" @bind="Password" autocomplete="current-password" required disabled="@Busy" />
-                <button class="demo-primary" type="submit" disabled="@Busy">@(Busy ? "Connecting…" : "Continue securely") <span aria-hidden="true">→</span></button>
+                <button class="demo-primary" type="submit" disabled="@Busy">@(Busy ? "Connectingâ€¦" : "Continue securely") <span aria-hidden="true">â†’</span></button>
             </form>
             <p class="demo-login-foot">Safe Passage checks your organization access and device policy after sign-in. Ask your Organization Owner or Manager to connect this application.</p>
         </section>
     }
 
-    <footer class="demo-footer">@ApplicationName · Safe Passage protected demo · No real user data</footer>
+    <footer class="demo-footer">@ApplicationName Â· Safe Passage protected demo Â· No real user data</footer>
 </main>
-
-<style>
-</style>
 
 @code {
     [Parameter, EditorRequired] public Guid ApplicationId { get; set; }
@@ -81,7 +78,7 @@
     [Parameter, EditorRequired] public string WorkspaceTitle { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string LoginHeading { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string LoginDescription { get; set; } = string.Empty;
-    [Parameter] public string LockMark { get; set; } = "✓";
+    [Parameter] public string LockMark { get; set; } = "âœ“";
     [Parameter] public RenderFragment<string>? AuthorizedContent { get; set; }
 
     private string ThemeStyle => $"--demo-accent:{Accent};--demo-soft:{AccentSoft}";
