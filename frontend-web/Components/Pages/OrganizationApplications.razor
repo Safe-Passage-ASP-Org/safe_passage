@@ -1,12 +1,13 @@
 @page "/manage-organization-applications"
+@implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
 
 <PageTitle>Organization Applications – Safe Passage</PageTitle>
 <div class="sp-page-header">
-    <h1 class="sp-page-title">Organization Applications</h1>
-    <p class="sp-page-subtitle">Connect published applications to an Organization. Its active members will receive access.</p>
+    <h1 class="sp-page-title">Organization Setup</h1>
+    <p class="sp-page-subtitle">Add applications and invite people to your Organization.</p>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Error))
@@ -41,20 +42,20 @@ else
     <section class="sp-card organization-apps-panel">
         <label for="organization-select">Organization</label>
         <div class="organization-apps-select">
-            <select id="organization-select" @bind="SelectedOrganizationId">
+            <select id="organization-select" @bind="SelectedOrganizationId" @bind:after="OrganizationChangedAsync">
                 @foreach (var organization in Organizations)
                 {
                     <option value="@organization.Id">@organization.Name</option>
                 }
             </select>
-            <button type="button" @onclick="LoadCatalogAsync" disabled="@LoadingCatalog">@(LoadingCatalog ? "Loading…" : "Load applications")</button>
         </div>
-        <p class="organization-apps-help">Only an Organization Owner or Manager can connect an application. Connecting one grants access to the Organization’s active members.</p>
+        <p class="organization-apps-help">Choose an Organization. Applications and invitations are managed here by its Owner or Manager.</p>
     </section>
 
+    <div class="organization-setup-section-heading"><div><h2>Add Applications</h2><p>Connected applications become available to Organization members.</p></div></div>
     @if (LoadingCatalog)
     {
-        <section class="sp-card"><p class="organization-apps-state" role="status">Loading application catalog…</p></section>
+        <section class="sp-card"><p class="organization-apps-state" role="status">Loading applications…</p></section>
     }
     else if (Catalog.Count == 0)
     {
@@ -100,6 +101,47 @@ else
             }
         </section>
     }
+
+    <div class="organization-setup-section-heading"><div><h2>Add People</h2><p>Invite existing Safe Passage users to this Organization.</p></div></div>
+    <section class="sp-card organization-invite-panel">
+        <form @onsubmit="InviteAsync" @onsubmit:preventDefault>
+            <label for="organization-invitee">Username or email</label>
+            <div class="organization-invite-entry">
+                <span class="organization-invite-autocomplete">
+                    <input id="organization-invitee" @bind="InviteIdentifier" @bind:event="oninput" @bind:after="InviteSearchChangedAsync" maxlength="320" placeholder="Search by username or email" required autocomplete="off" />
+                    @if (InviteSuggestions.Count > 0)
+                    {
+                        <div class="organization-invite-suggestions" role="listbox" aria-label="Suggested organization members">
+                            @foreach (var suggestion in InviteSuggestions)
+                            {
+                                <button type="button" role="option" @onclick="() => SelectInviteSuggestion(suggestion)">
+                                    <strong>@(suggestion.FullName ?? suggestion.Username)</strong><small>@suggestion.Username · @suggestion.Email</small>
+                                </button>
+                            }
+                        </div>
+                    }
+                    else if (InviteSearchAttempted && !LookingUpInvitee)
+                    {
+                        <div class="organization-invite-suggestions-empty" role="status">No eligible accounts found.</div>
+                    }
+                </span>
+                @if (CanAssignRoles)
+                {
+                    <select aria-label="Invitee role" @bind="InviteRole"><option>Member</option><option>Manager</option><option>Owner</option></select>
+                }
+                <button type="submit" disabled="@(Busy || SelectedInvitee is null)">@(Busy ? "Sending…" : "Invite Person")</button>
+            </div>
+            @if (SelectedInvitee is not null)
+            {
+                <small class="organization-invite-selected" role="status">Selected: @(SelectedInvitee.FullName ?? SelectedInvitee.Username) · @SelectedInvitee.Email</small>
+            }
+            @if (!string.IsNullOrWhiteSpace(InviteError))
+            {
+                <p class="organization-apps-error organization-invite-error" role="alert">@InviteError</p>
+            }
+            <p class="organization-apps-help">Start typing and choose a matching active account to send an invitation.</p>
+        </form>
+    </section>
 }
 
 <style>
@@ -108,13 +150,13 @@ else
     .organization-apps-panel{padding:18px;margin-bottom:16px}
     .organization-apps-panel>label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}
     .organization-apps-select{display:flex;gap:9px}
-    .organization-apps-select select{flex:1;min-width:0;border:1px solid #cbd5dc;border-radius:5px;padding:9px;font:inherit}
-    .organization-apps-select button,.organization-app-row button,.organization-apps-empty a{border:0;border-radius:5px;background:#087f75;color:#fff;padding:9px 12px;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
+    .organization-apps-select select{width:100%;min-width:0;border:1px solid var(--sp-topbar-border,#cbd5dc);border-radius:5px;padding:9px;background:var(--sp-bg-card,#fff);color:var(--sp-text-primary,#0f172a);font:inherit}
+    .organization-app-row button,.organization-apps-empty a,.organization-invite-entry>button{border:0;border-radius:5px;background:#087f75;color:#fff;padding:9px 12px;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
     .organization-app-row .organization-app-disconnect{background:#fff0ef;color:#a3332a}
     .organization-app-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-basis:100%;margin-left:52px;color:#73322d;font-size:11px}
     .organization-app-row .organization-app-disconnect-confirm{background:#a3332a}
     .organization-app-row .organization-app-cancel{background:#f1f5f9;color:#334155}
-    .organization-apps-select button:disabled,.organization-app-row button:disabled{opacity:.6;cursor:wait}
+    .organization-app-row button:disabled,.organization-invite-entry>button:disabled{opacity:.6;cursor:wait}
     .organization-apps-help,.organization-apps-state,.organization-apps-empty p{margin:10px 0 0;color:#64748b;font-size:12px}
     .organization-apps-list{padding:4px 18px}
     .organization-app-row{display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid #edf0f2}
@@ -123,7 +165,9 @@ else
     .organization-app-copy{flex:1;min-width:0}.organization-app-copy h2{margin:0 0 4px;font-size:14px}.organization-app-copy p{margin:0;color:#64748b;font-size:12px}.organization-app-copy small{color:#64748b;font-size:10px}
     .organization-app-status{padding:6px 9px;border-radius:12px;background:#e5f5ed;color:#087f5b;font-size:10px;font-weight:700}
     .organization-apps-empty{padding:20px}.organization-apps-empty p{margin:0 0 12px}
-    @@media(max-width:600px){.organization-apps-select{align-items:stretch;flex-direction:column}.organization-app-row{align-items:flex-start;flex-wrap:wrap}.organization-app-copy{flex-basis:calc(100% - 55px)}.organization-app-row button,.organization-app-status{margin-left:52px}}
+    .organization-setup-section-heading{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}.organization-setup-section-heading h2{margin:0;color:var(--sp-text-primary);font-size:17px}.organization-setup-section-heading p{margin:4px 0 0;color:var(--sp-text-secondary);font-size:12px}
+    .organization-invite-panel{padding:18px}.organization-invite-panel form{display:grid;gap:8px}.organization-invite-panel label{color:var(--sp-text-primary);font-size:12px;font-weight:700}.organization-invite-entry{display:flex;align-items:flex-start;gap:9px}.organization-invite-entry input,.organization-invite-entry select{min-width:0;border:1px solid var(--sp-topbar-border,#cbd5dc);border-radius:5px;padding:9px;background:var(--sp-bg-card,#fff);color:var(--sp-text-primary,#0f172a);font:inherit;font-size:13px}.organization-invite-autocomplete{position:relative;display:block;flex:1}.organization-invite-autocomplete input{width:100%;box-sizing:border-box}.organization-invite-suggestions,.organization-invite-suggestions-empty{position:absolute;top:calc(100% + 3px);left:0;right:0;z-index:20;max-height:220px;overflow:auto;border:1px solid var(--sp-topbar-border);border-radius:6px;background:var(--sp-bg-card);box-shadow:0 8px 24px #0f172a20}.organization-invite-suggestions button{display:grid;width:100%;gap:3px;padding:9px 11px;border:0;border-bottom:1px solid var(--sp-topbar-border);background:transparent;color:var(--sp-text-primary);text-align:left;cursor:pointer}.organization-invite-suggestions button:hover,.organization-invite-suggestions button:focus{background:var(--sp-bg-hover,#f1f5f9)}.organization-invite-suggestions strong{font-size:12px}.organization-invite-suggestions small,.organization-invite-selected{color:var(--sp-text-secondary);font-size:10px;font-weight:400}.organization-invite-suggestions-empty{padding:10px;color:var(--sp-text-secondary);font-size:11px}.organization-invite-error{margin:0}.organization-invite-entry select{align-self:stretch}.organization-invite-entry>button{white-space:nowrap}.organization-invite-panel .organization-apps-help{margin:2px 0 0}
+    @@media(max-width:600px){.organization-app-row{align-items:flex-start;flex-wrap:wrap}.organization-app-copy{flex-basis:calc(100% - 55px)}.organization-app-row button,.organization-app-status{margin-left:52px}.organization-invite-entry{flex-direction:column}.organization-invite-autocomplete,.organization-invite-entry select,.organization-invite-entry>button{width:100%;box-sizing:border-box}}
 </style>
 
 @code {
@@ -133,13 +177,35 @@ else
     private List<OrganizationSummary> Organizations = [];
     private List<OrganizationApplicationCatalogItem> Catalog = [];
     private readonly HashSet<Guid> Adding = [];
+    private CancellationTokenSource? _inviteSearchCancellation;
     private Guid? ConfirmDisconnectApplicationId;
     private string SelectedOrganizationId = "";
     private string Error = "";
     private string Notice = "";
+    private string _inviteIdentifier = "";
+    private string InviteIdentifier
+    {
+        get => _inviteIdentifier;
+        set
+        {
+            if (_inviteIdentifier == value) return;
+            _inviteIdentifier = value;
+            SelectedInvitee = null;
+            InviteError = "";
+            InviteSearchAttempted = false;
+        }
+    }
+    private string InviteRole = "Member";
+    private string InviteError = "";
+    private OrganizationUserLookup? SelectedInvitee;
+    private List<OrganizationUserLookup> InviteSuggestions = [];
+    private bool InviteSearchAttempted;
+    private bool LookingUpInvitee;
+    private bool Busy;
     private bool HasOrganizations;
     private bool LoadingOrganizations = true;
     private bool LoadingCatalog = true;
+    private bool CanAssignRoles => Organizations.FirstOrDefault(organization => organization.Id.ToString() == SelectedOrganizationId)?.MembershipRole == "Owner";
 
     protected override async Task OnInitializedAsync()
     {
@@ -194,6 +260,74 @@ else
         }
     }
 
+    private async Task OrganizationChangedAsync()
+    {
+        InviteIdentifier = "";
+        InviteRole = "Member";
+        await LoadCatalogAsync();
+    }
+
+    private async Task InviteAsync()
+    {
+        if (!Guid.TryParse(SelectedOrganizationId, out var organizationId) || Busy || SelectedInvitee is null)
+            return;
+
+        Busy = true;
+        InviteError = "";
+        Notice = "";
+        try
+        {
+            await Api.InviteOrganizationMemberAsync(organizationId, SelectedInvitee.UserId, CanAssignRoles ? InviteRole : "Member");
+            Notice = $"Invitation sent to {SelectedInvitee.Username}.";
+            InviteIdentifier = "";
+            SelectedInvitee = null;
+            InviteSuggestions = [];
+        }
+        catch (Exception exception) { InviteError = exception.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task InviteSearchChangedAsync()
+    {
+        _inviteSearchCancellation?.Cancel();
+        _inviteSearchCancellation?.Dispose();
+        var cancellation = _inviteSearchCancellation = new CancellationTokenSource();
+        InviteSuggestions = [];
+        InviteSearchAttempted = InviteIdentifier.Trim().Length >= 2;
+        if (!InviteSearchAttempted)
+        {
+            LookingUpInvitee = false;
+            return;
+        }
+
+        LookingUpInvitee = true;
+        try
+        {
+            await Task.Delay(250, cancellation.Token);
+            if (!Guid.TryParse(SelectedOrganizationId, out var organizationId)) return;
+            var suggestions = await Api.SuggestOrganizationInviteesAsync(organizationId, InviteIdentifier.Trim(), cancellation.Token);
+            if (!cancellation.IsCancellationRequested) InviteSuggestions = suggestions;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (!cancellation.IsCancellationRequested) InviteError = exception.Message;
+        }
+        finally
+        {
+            if (!cancellation.IsCancellationRequested) LookingUpInvitee = false;
+        }
+    }
+
+    private void SelectInviteSuggestion(OrganizationUserLookup user)
+    {
+        InviteIdentifier = user.Username;
+        SelectedInvitee = user;
+        InviteSuggestions = [];
+        InviteSearchAttempted = false;
+        InviteError = "";
+    }
+
     private async Task AddApplicationAsync(OrganizationApplicationCatalogItem application)
     {
         if (!Guid.TryParse(SelectedOrganizationId, out var organizationId) || !Adding.Add(application.Id))
@@ -244,4 +378,10 @@ else
     private static string Mark(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
             .Select(part => char.ToUpperInvariant(part[0])));
+
+    public void Dispose()
+    {
+        _inviteSearchCancellation?.Cancel();
+        _inviteSearchCancellation?.Dispose();
+    }
 }
