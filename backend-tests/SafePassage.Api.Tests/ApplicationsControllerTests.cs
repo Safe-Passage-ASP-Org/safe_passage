@@ -42,4 +42,40 @@ public sealed class ApplicationsControllerTests
             || application.Id == DbInitializer.MobileApplicationId
             || application.Id == DbInitializer.AdminApplicationId);
     }
+
+    [Fact]
+    public async Task GetCustomerApplications_ReturnsUserShortcutsAndOrganizationUsage()
+    {
+        await using var dbContext = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options);
+        var user = new User { Id = Guid.NewGuid(), Username = "customer", FullName = "Customer User" };
+        var organization = new Organization { Id = Guid.NewGuid(), Name = "Customer Organization" };
+        var shortcut = new UserApplicationShortcut
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Name = "Customer Portal",
+            Description = "Customer-owned app",
+            LaunchUrl = "https://customer.example.test"
+        };
+        shortcut.OrganizationAccess.Add(new OrganizationApplicationShortcutAccess
+        {
+            OrganizationId = organization.Id,
+            ShortcutId = shortcut.Id
+        });
+        dbContext.AddRange(user, organization, shortcut);
+        await dbContext.SaveChangesAsync();
+
+        var controller = new ApplicationsController(dbContext, null!, null!);
+
+        var response = await controller.GetCustomerApplications(CancellationToken.None);
+
+        var application = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<ApplicationsController.CustomerApplicationSummary>>(
+            Assert.IsType<OkObjectResult>(response.Result).Value));
+        Assert.Equal("Customer Portal", application.Name);
+        Assert.Equal("customer", application.OwnerUsername);
+        Assert.Equal(1, application.OrganizationCount);
+    }
 }

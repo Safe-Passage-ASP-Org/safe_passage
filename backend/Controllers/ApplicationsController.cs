@@ -53,6 +53,27 @@ public sealed class ApplicationsController(
         return Ok(applications);
     }
 
+    [HttpGet("customer")]
+    public async Task<ActionResult<IReadOnlyList<CustomerApplicationSummary>>> GetCustomerApplications(
+        CancellationToken cancellationToken)
+    {
+        var applications = await dbContext.UserApplicationShortcuts.AsNoTracking()
+            .OrderBy(shortcut => shortcut.Name)
+            .ThenBy(shortcut => shortcut.User.Username)
+            .Select(shortcut => new CustomerApplicationSummary(
+                shortcut.Id,
+                shortcut.Name,
+                shortcut.Description,
+                shortcut.LaunchUrl,
+                shortcut.CreatedAt,
+                shortcut.User.Username,
+                shortcut.User.FullName,
+                shortcut.OrganizationAccess.Count))
+            .ToListAsync(cancellationToken);
+
+        return Ok(applications);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ApplicationSummary>> GetById(Guid id, CancellationToken cancellationToken)
     {
@@ -236,5 +257,6 @@ public sealed class ApplicationsController(
     private static ApplicationSummary ToSummary(Application app, int users, int groups, string? secret = null) => new(app.Id, app.Name, app.Description, app.LaunchUrl, users, groups, app.OrganizationAccess.Count, app.ClientId, app.ClientType, app.RedirectUris, app.PostLogoutRedirectUris, app.AllowedScopes, app.IsPublished, app.AllowAccessRequests, app.Category, app.AutoFillUsername, !string.IsNullOrEmpty(app.EncryptedAutoFillPassword), IsSafePassageApplication(app.Id), secret);
     public sealed record ApplicationRequest(string? Name, string? Description, string? ClientType = null, string? RedirectUris = null, string? PostLogoutRedirectUris = null, string? AllowedScopes = null, string? LaunchUrl = null, bool? IsPublished = null, bool? AllowAccessRequests = null, string? LoginUrl = null, string? Category = null, string? AutoFillUsername = null, string? AutoFillPassword = null);
     public sealed record ApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, int UserAccessCount, int GroupAccessCount, int OrganizationAccessCount, string? ClientId, string ClientType, string RedirectUris, string PostLogoutRedirectUris, string AllowedScopes, bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, bool IsSafePassageApplication = false, string? ClientSecret = null);
+    public sealed record CustomerApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, DateTimeOffset CreatedAt, string OwnerUsername, string? OwnerFullName, int OrganizationCount);
     public sealed record ApplicationAccessSummary(List<Guid> UserIds, List<Guid> GroupIds, List<Guid> OrganizationIds);
 }

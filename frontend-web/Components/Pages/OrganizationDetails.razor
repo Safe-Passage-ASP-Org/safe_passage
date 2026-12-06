@@ -55,7 +55,7 @@ else if (Organization is not null)
     @if (!string.IsNullOrWhiteSpace(Error)) { <div class="org-detail-alert" role="alert">@Error</div> }
     @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="org-detail-notice" role="status">@Notice</div> }
 
-    @if (ConfirmArchive)
+    @if (ConfirmArchive && !Api.IsAdministrator)
     {
         <div class="org-confirm" role="alertdialog" aria-label="Confirm organization deactivation">
             <span>Deactivate @Organization.Name? Members will lose access, but membership records will be retained.</span>
@@ -170,7 +170,7 @@ else if (Organization is not null)
     }
 }
 
-@if (EditOpen)
+@if (EditOpen && CanEdit)
 {
     <div class="org-detail-backdrop" @onclick="CloseEdit">
         <section class="org-detail-modal" role="dialog" aria-modal="true" aria-labelledby="edit-org-title" @onclick:stopPropagation="true">
@@ -185,7 +185,7 @@ else if (Organization is not null)
     </div>
 }
 
-@if (ManageApplicationsOpen)
+@if (ManageApplicationsOpen && CanManageApplications)
 {
     <div class="org-detail-backdrop" @onclick="CloseManageApplications">
         <section class="org-detail-modal org-manage-apps-modal" role="dialog" aria-modal="true" aria-labelledby="manage-apps-title" @onclick:stopPropagation="true">
@@ -321,13 +321,13 @@ else if (Organization is not null)
 
     private bool IsOwner => Organization?.MembershipRole == "Owner";
     private bool IsManager => Organization?.MembershipRole == "Manager";
-    private bool CanEdit => Api.IsAdministrator || IsOwner;
-    private bool CanManageApplications => IsOwner || IsManager;
-    private bool CanAssignRoles => Api.IsAdministrator || IsOwner;
-    private bool CanInvite => CanAssignRoles || IsManager;
+    private bool CanEdit => !Api.IsAdministrator && IsOwner;
+    private bool CanManageApplications => !Api.IsAdministrator && (IsOwner || IsManager);
+    private bool CanAssignRoles => !Api.IsAdministrator && IsOwner;
+    private bool CanInvite => !Api.IsAdministrator && (IsOwner || IsManager);
     private bool CanManageMembers => CanInvite;
     private bool CanSeeInvitations => CanManageMembers || Api.IsAdministrator;
-    private bool CanLeave => Organization?.MembershipStatus == "Active"
+    private bool CanLeave => !Api.IsAdministrator && Organization?.MembershipStatus == "Active"
         && (Organization.MembershipRole != "Owner" || Members.Count(member => member.Role == "Owner" && member.Status == "Active") > 1);
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
@@ -427,9 +427,9 @@ else if (Organization is not null)
     }
 
     private bool CanRemove(OrganizationMember member) =>
-        Api.IsAdministrator
-        || IsOwner
-        || (IsManager && member.Role == "Member");
+        !Api.IsAdministrator
+        && (IsOwner
+            || (IsManager && member.Role == "Member"));
 
     private void OpenEdit()
     {
@@ -572,7 +572,7 @@ else if (Organization is not null)
 
     private async Task DeactivateAsync()
     {
-        if (Organization is null || Busy || !IsOwner) return;
+        if (Organization is null || Busy || Api.IsAdministrator || !IsOwner) return;
         Busy = true;
         Error = "";
         try

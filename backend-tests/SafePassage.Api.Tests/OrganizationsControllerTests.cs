@@ -75,6 +75,60 @@ public sealed class OrganizationsControllerTests
     }
 
     [Fact]
+    public async Task PlatformAdministratorCanViewButCannotMutateOrganizations()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var admin = NewUser("platform-admin", "Admin");
+        var member = NewUser("member");
+        var organization = NewOrganization("Read only organization");
+        var invitation = NewOrganization("Pending invitation");
+        database.Users.AddRange(admin, member);
+        database.Organizations.AddRange(organization, invitation);
+        database.OrganizationMemberships.AddRange(
+            Membership(organization, admin, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active),
+            Membership(organization, member, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Active),
+            Membership(invitation, admin, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Invited));
+        await database.SaveChangesAsync();
+
+        var controller = CreateController(database, admin.Id, role: "Admin");
+        var listed = await controller.GetMine(CancellationToken.None);
+        var details = await controller.GetById(organization.Id, CancellationToken.None);
+        var members = await controller.GetMembers(organization.Id, CancellationToken.None);
+        var create = controller.Create(
+            new OrganizationsController.CreateOrganizationRequest("New", null, admin.Id), CancellationToken.None);
+        var update = await controller.Update(
+            organization.Id, new OrganizationsController.UpdateOrganizationRequest("Changed", null), CancellationToken.None);
+        var invite = await controller.InviteMember(
+            organization.Id, new OrganizationsController.InviteOrganizationMemberRequest(Guid.NewGuid()), CancellationToken.None);
+        var changeRole = await controller.ChangeMemberRole(
+            organization.Id,
+            member.Id,
+            new OrganizationsController.ChangeOrganizationMemberRoleRequest("Manager"),
+            CancellationToken.None);
+        var removeMember = await controller.RemoveMember(organization.Id, member.Id, CancellationToken.None);
+        var acceptInvitation = await controller.AcceptInvitation(invitation.Id, CancellationToken.None);
+        var leave = await controller.LeaveOrganization(organization.Id, CancellationToken.None);
+        var deactivate = await controller.Deactivate(organization.Id, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(listed.Result);
+        Assert.IsType<OkObjectResult>(details.Result);
+        Assert.IsType<OkObjectResult>(members.Result);
+        Assert.IsType<ForbidResult>(create.Result);
+        Assert.IsType<ForbidResult>(update.Result);
+        Assert.IsType<ForbidResult>(invite);
+        Assert.IsType<ForbidResult>(changeRole);
+        Assert.IsType<ForbidResult>(removeMember);
+        Assert.IsType<ForbidResult>(acceptInvitation);
+        Assert.IsType<ForbidResult>(leave);
+        Assert.IsType<ForbidResult>(deactivate);
+        Assert.Equal("Read only organization", (await database.Organizations.SingleAsync(item => item.Id == organization.Id)).Name);
+        Assert.True((await database.Organizations.SingleAsync(item => item.Id == organization.Id)).IsActive);
+        Assert.Equal(OrganizationMembershipStatus.Active,
+            (await database.OrganizationMemberships.SingleAsync(item => item.UserId == member.Id)).Status);
+        Assert.Equal(3, await database.OrganizationMemberships.CountAsync());
+    }
+
+    [Fact]
     public async Task FreeUserSeesAnEmptyOrganizationList()
     {
         await using var database = await CreateDatabaseAsync();
@@ -88,6 +142,60 @@ public sealed class OrganizationsControllerTests
         var organizations = Assert.IsAssignableFrom<IReadOnlyList<OrganizationsController.OrganizationSummary>>(
             Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Empty(organizations);
+    }
+
+    [Fact]
+    public async Task PlatformAdministratorCanViewOrganizationsButCannotChangeThem()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var admin = NewUser("platform-admin", "Admin");
+        var member = NewUser("member");
+        var organization = NewOrganization("Read only organization");
+        var invitation = NewOrganization("Pending invitation");
+        database.Users.AddRange(admin, member);
+        database.Organizations.AddRange(organization, invitation);
+        database.OrganizationMemberships.AddRange(
+            Membership(organization, admin, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active),
+            Membership(organization, member, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Active),
+            Membership(invitation, admin, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Invited));
+        await database.SaveChangesAsync();
+
+        var controller = CreateController(database, admin.Id, role: "Admin");
+        var listed = await controller.GetMine(CancellationToken.None);
+        var details = await controller.GetById(organization.Id, CancellationToken.None);
+        var members = await controller.GetMembers(organization.Id, CancellationToken.None);
+        var create = controller.Create(
+            new OrganizationsController.CreateOrganizationRequest("New", null, admin.Id), CancellationToken.None);
+        var update = await controller.Update(
+            organization.Id, new OrganizationsController.UpdateOrganizationRequest("Changed", null), CancellationToken.None);
+        var invite = await controller.InviteMember(
+            organization.Id, new OrganizationsController.InviteOrganizationMemberRequest(Guid.NewGuid()), CancellationToken.None);
+        var changeRole = await controller.ChangeMemberRole(
+            organization.Id,
+            member.Id,
+            new OrganizationsController.ChangeOrganizationMemberRoleRequest("Manager"),
+            CancellationToken.None);
+        var removeMember = await controller.RemoveMember(organization.Id, member.Id, CancellationToken.None);
+        var acceptInvitation = await controller.AcceptInvitation(invitation.Id, CancellationToken.None);
+        var leave = await controller.LeaveOrganization(organization.Id, CancellationToken.None);
+        var deactivate = await controller.Deactivate(organization.Id, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(listed.Result);
+        Assert.IsType<OkObjectResult>(details.Result);
+        Assert.IsType<OkObjectResult>(members.Result);
+        Assert.IsType<ForbidResult>(create.Result);
+        Assert.IsType<ForbidResult>(update.Result);
+        Assert.IsType<ForbidResult>(invite);
+        Assert.IsType<ForbidResult>(changeRole);
+        Assert.IsType<ForbidResult>(removeMember);
+        Assert.IsType<ForbidResult>(acceptInvitation);
+        Assert.IsType<ForbidResult>(leave);
+        Assert.IsType<ForbidResult>(deactivate);
+        Assert.Equal("Read only organization", (await database.Organizations.SingleAsync(item => item.Id == organization.Id)).Name);
+        Assert.True((await database.Organizations.SingleAsync(item => item.Id == organization.Id)).IsActive);
+        Assert.Equal(OrganizationMembershipStatus.Active,
+            (await database.OrganizationMemberships.SingleAsync(item => item.UserId == member.Id)).Status);
+        Assert.Equal(3, await database.OrganizationMemberships.CountAsync());
     }
 
     [Fact]

@@ -4,8 +4,8 @@
 @inject AdminNotificationService AdminNotifications
 
 <PageTitle>Applications – Safe Passage</PageTitle>
-<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Manage the published catalog. Organization Owners and Managers connect customer applications to their organizations.</p></div>
-<div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>Application details and organization availability</span></div></div>
+<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">View customer applications and the published catalog. Organization Owners and Managers connect applications to their organizations.</p></div>
+<div class="apps-toolbar"><div><strong>@CustomerApplications.Count user-added applications · @RegisteredApplications.Count catalog applications</strong><span>Application details and organization availability</span></div></div>
 <div class="apps-sort"><input type="search" aria-label="Search applications" placeholder="Search applications…" @bind="SearchTerm" @bind:event="oninput" /><label for="application-sort">Sort by</label><select id="application-sort" aria-label="Sort applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="users-desc">Most user assignments</option><option value="groups-desc">Most group assignments</option></select></div>
 @if (!string.IsNullOrWhiteSpace(Error)) { <div class="apps-alert" role="alert">@Error</div> }
 @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="apps-notice" role="status">@Notice@if (!string.IsNullOrWhiteSpace(NewClientSecret)) { <p>New client secret (shown once): <code>@NewClientSecret</code></p> }</div> }
@@ -24,16 +24,38 @@
 else
 {
     <section class="application-group" aria-labelledby="customer-applications">
-        <h2 class="application-group-title" id="customer-applications">Customer Applications <span>(@SortedApplications.Count())</span></h2>
-        @if (!SortedApplications.Any())
+        <h2 class="application-group-title" id="customer-applications">Customer Applications <span>(@(FilteredCustomerApplications.Count() + SortedApplications.Count()))</span></h2>
+        @if (!FilteredCustomerApplications.Any() && !SortedApplications.Any())
         {
-            <div class="sp-card apps-state">@(RegisteredApplications.Count == 0 ? "No customer applications are registered." : "No customer applications match your search.")</div>
+            <div class="sp-card apps-state">No customer applications match your search.</div>
         }
         else
         {
-            <div class="apps-grid">
-            @foreach (var app in SortedApplications)
+            @if (FilteredCustomerApplications.Any())
             {
+                <h3 class="apps-subgroup-title">Added by users</h3>
+                <div class="apps-grid">
+                @foreach (var app in FilteredCustomerApplications)
+                {
+                    <article class="sp-card app-card"><div class="app-card-top">
+                        @if (!FailedCustomerIconIds.Contains(app.Id) && IconUrl(app.LaunchUrl) is { } iconUrl) { <img class="app-mark app-site-icon" src="@iconUrl" alt="" @onerror="() => CustomerIconFailed(app.Id)" /> }
+                        else { <span class="app-mark">@Mark(app.Name)</span> }
+                        <span class="app-state"><i></i>User added</span></div>
+                        <h3>@app.Name</h3>
+                        <p class="app-description">@(string.IsNullOrWhiteSpace(app.Description) ? "No description" : app.Description)</p>
+                        <p class="app-owner">Added by @(string.IsNullOrWhiteSpace(app.OwnerFullName) ? app.OwnerUsername : $"{app.OwnerFullName} (@{app.OwnerUsername})")</p>
+                        <p class="app-launch-preview"><a href="@app.LaunchUrl" target="_blank" rel="noopener noreferrer">@app.LaunchUrl ↗</a></p>
+                        <div class="app-access-summary"><div><strong>@app.OrganizationCount</strong><span>organizations</span></div><div><strong>@app.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</strong><span>added</span></div></div>
+                    </article>
+                }
+                </div>
+            }
+            @if (SortedApplications.Any())
+            {
+                <h3 class="apps-subgroup-title">Registered applications</h3>
+                <div class="apps-grid">
+                @foreach (var app in SortedApplications)
+                {
                     <article class="sp-card app-card"><div class="app-card-top">
                         @if (!FailedIconIds.Contains(app.Id) && IconUrl(app.LaunchUrl) is { } iconUrl) { <img class="app-mark app-site-icon" src="@iconUrl" alt="" @onerror="() => IconFailed(app.Id)" /> }
                         else { <span class="app-mark">@Mark(app.Name)</span> }
@@ -45,8 +67,9 @@ else
                         <p class="app-catalog-state">@(app.IsPublished ? "Published · available to Organization Owners and Managers" : "Hidden from organization catalog")</p>
                         <div class="app-access-summary"><div><strong>@app.UserAccessCount</strong><span>users</span></div><div><strong>@app.GroupAccessCount</strong><span>groups</span></div><div><strong>@app.OrganizationAccessCount</strong><span>organizations</span></div></div>
                         <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button></div></article>
+                }
+                </div>
             }
-            </div>
         }
     </section>
 }
@@ -80,6 +103,8 @@ else
     .assignment-help{margin:0 0 8px;color:#64748b;font-size:11px;line-height:1.45}.app-catalog-state{font-size:11px;color:#64748b;margin:8px 0 14px}.apps-modal form>label.apps-check{display:flex;align-items:center;gap:9px;font-weight:550}.apps-check input{width:16px;height:16px;accent-color:#087f75}
     .apps-delete{border:0;border-radius:5px;padding:9px 14px;font-size:12px;font-weight:650;cursor:pointer;background:#fcecea;color:#9d332b;margin-right:auto}
     .apps-delete:hover{background:#f8d7da}
+    .apps-subgroup-title{margin:18px 0 10px;color:var(--sp-text-secondary);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+    .app-owner{margin:8px 0 0;color:#64748b;font-size:11px}
     .app-launch-preview{font-size:11px;color:#087f75;margin:4px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .app-launch-preview a{color:#087f75;text-decoration:none;font-weight:600}
     .app-launch-preview a:hover{text-decoration:underline}
@@ -87,8 +112,10 @@ else
 
 @code {
     private List<AdminApplication> RegisteredApplications = [];
+    private List<AdminCustomerApplication> CustomerApplications = [];
     private List<PendingVaultSite> PendingVaultSites = [];
     private readonly HashSet<Guid> ReviewingSites = [];
+    private readonly HashSet<Guid> FailedCustomerIconIds = [];
     private AdminApplication? Editing;
     private AdminApplicationForm Draft = new();
     private bool Loading = true, Saving, EditModal;
@@ -105,11 +132,16 @@ else
         "groups-desc" => FilteredApplications.OrderByDescending(app => app.GroupAccessCount).ThenBy(app => app.Name, StringComparer.OrdinalIgnoreCase),
         _ => FilteredApplications.OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
     };
+    private IEnumerable<AdminCustomerApplication> FilteredCustomerApplications => string.IsNullOrWhiteSpace(SearchTerm)
+        ? CustomerApplications
+        : CustomerApplications.Where(app => string.Join(" ", app.Name, app.Description, app.LaunchUrl, app.OwnerUsername, app.OwnerFullName)
+            .Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase));
     protected override async Task OnInitializedAsync() { await LoadAsync(); }
-    private async Task LoadAsync() { Loading = true; Error = ""; try { RegisteredApplications = await Api.GetApplicationsAsync(); PendingVaultSites = await Api.GetPendingVaultSitesAsync(); } catch (Exception ex) { Error = ex.Message; } finally { Loading = false; } }
+    private async Task LoadAsync() { Loading = true; Error = ""; try { RegisteredApplications = await Api.GetApplicationsAsync(); CustomerApplications = await Api.GetCustomerApplicationsAsync(); PendingVaultSites = await Api.GetPendingVaultSitesAsync(); } catch (Exception ex) { Error = ex.Message; } finally { Loading = false; } }
     private static string Mark(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
     private static string? IconUrl(string? launchUrl) => Uri.TryCreate(launchUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? new Uri(uri.GetLeftPart(UriPartial.Authority) + "/favicon.ico").AbsoluteUri : null;
     private void IconFailed(Guid id) => FailedIconIds.Add(id);
+    private void CustomerIconFailed(Guid id) => FailedCustomerIconIds.Add(id);
     private async Task ReviewVaultSiteAsync(PendingVaultSite site, bool verified)
     {
         if (!ReviewingSites.Add(site.Id)) return;

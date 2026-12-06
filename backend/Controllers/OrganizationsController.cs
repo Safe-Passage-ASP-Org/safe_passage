@@ -245,6 +245,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(userId, cancellationToken))
             return ProRequired();
         if (!TryValidateOrganization(request.Name, request.Description, out var validationError))
@@ -254,7 +256,7 @@ public sealed class OrganizationsController(
             .SingleOrDefaultAsync(candidate => candidate.Id == organizationId && candidate.IsActive, cancellationToken);
         if (organization is null)
             return NotFound();
-        if (!await IsAdminOrOwnerAsync(organizationId, userId, cancellationToken))
+        if (!await IsOwnerAsync(organizationId, userId, cancellationToken))
             return Forbid();
 
         var nameChanged = !string.Equals(organization.Name, request.Name!.Trim(), StringComparison.Ordinal);
@@ -296,6 +298,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
             return ProRequired();
         if (!Enum.TryParse<OrganizationMembershipRole>(request.Role, true, out var role))
@@ -307,10 +311,9 @@ public sealed class OrganizationsController(
         if (organization is null)
             return NotFound();
         var actorMembership = await FindActiveMembershipAsync(organizationId, actorId, cancellationToken);
-        var isAdmin = IsPlatformAdmin();
-        if (!isAdmin && actorMembership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
+        if (actorMembership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
             return Forbid();
-        if (!isAdmin && actorMembership!.Role == OrganizationMembershipRole.Manager
+        if (actorMembership!.Role == OrganizationMembershipRole.Manager
             && role != OrganizationMembershipRole.Member)
             return Forbid();
 
@@ -371,6 +374,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
             return ProRequired();
         if (!Enum.TryParse<OrganizationMembershipRole>(request.Role, true, out var role))
@@ -381,7 +386,7 @@ public sealed class OrganizationsController(
         var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
         if (organization is null)
             return NotFound();
-        if (!await IsAdminOrOwnerAsync(organizationId, actorId, cancellationToken))
+        if (!await IsOwnerAsync(organizationId, actorId, cancellationToken))
             return Forbid();
 
         var membership = await dbContext.OrganizationMemberships
@@ -421,6 +426,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var actorId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(actorId, cancellationToken))
             return ProRequired();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -428,8 +435,7 @@ public sealed class OrganizationsController(
             return NotFound();
 
         var actorMembership = await FindActiveMembershipAsync(organizationId, actorId, cancellationToken);
-        var isAdmin = IsPlatformAdmin();
-        if (!isAdmin && actorMembership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
+        if (actorMembership?.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
             return Forbid();
 
         var membership = await dbContext.OrganizationMemberships
@@ -438,7 +444,7 @@ public sealed class OrganizationsController(
                 && candidate.Status != OrganizationMembershipStatus.Revoked, cancellationToken);
         if (membership is null)
             return NotFound(new { message = "The organization membership could not be found." });
-        if (!isAdmin && actorMembership!.Role == OrganizationMembershipRole.Manager
+        if (actorMembership!.Role == OrganizationMembershipRole.Manager
             && membership.Role != OrganizationMembershipRole.Member)
             return Forbid();
 
@@ -464,6 +470,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(userId, cancellationToken))
             return ProRequired();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -524,6 +532,8 @@ public sealed class OrganizationsController(
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
+        if (IsPlatformAdmin())
+            return Forbid();
         if (!await HasOrganizationAccessAsync(userId, cancellationToken))
             return ProRequired();
         if (await GetActiveOrganizationAsync(organizationId, cancellationToken) is null)
@@ -696,13 +706,11 @@ public sealed class OrganizationsController(
             && membership.Status == OrganizationMembershipStatus.Active,
             cancellationToken);
 
-    private async Task<bool> IsAdminOrOwnerAsync(
+    private async Task<bool> IsOwnerAsync(
         Guid organizationId,
         Guid userId,
         CancellationToken cancellationToken)
     {
-        if (IsPlatformAdmin())
-            return true;
         var membership = await FindActiveMembershipAsync(organizationId, userId, cancellationToken);
         return membership?.Role == OrganizationMembershipRole.Owner;
     }
