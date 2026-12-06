@@ -1,0 +1,36 @@
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+@inject IJSRuntime JS
+
+@if (IsReady)
+{
+    <Routes />
+}
+else
+{
+    <main class="auth-session-loading" aria-busy="true" aria-label="Restoring your session"></main>
+}
+
+@code {
+    private bool IsReady;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("safePassageAuthSession.getAuthToken");
+            if (!string.IsNullOrWhiteSpace(token))
+                Api.RestoreToken(token);
+        }
+        catch (JSException)
+        {
+            // A missing browser session is the same as a signed-out session.
+        }
+
+        IsReady = true;
+        StateHasChanged();
+    }
+}

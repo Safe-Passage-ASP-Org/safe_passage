@@ -371,6 +371,7 @@
     private async Task ConfirmSignOutAsync()
     {
         ShowSignOutConfirmation = false;
+        await JS.InvokeVoidAsync("safePassageAuthSession.clearAuthToken");
         await JS.InvokeVoidAsync("safePassageAppearance.reset");
         Api.SignOut();
         Navigation.NavigateTo("/login", forceLoad: true);
@@ -378,6 +379,8 @@
 
     private async Task SignOutForRevokedSessionAsync()
     {
+        try { await JS.InvokeVoidAsync("safePassageAuthSession.clearAuthToken"); }
+        catch { /* The circuit may already be closing. */ }
         try { await JS.InvokeVoidAsync("safePassageAppearance.reset"); }
         catch { /* The circuit may already be closing. */ }
         Api.SignOut();

@@ -5,6 +5,7 @@
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 @implements IDisposable
 
 <PageTitle>Admin Login – Safe Passage</PageTitle>
@@ -190,9 +191,11 @@
                 throw new InvalidOperationException("The API did not return an administrator sign-in token.");
             if (!Api.IsAdministrator)
             {
+                await JS.InvokeVoidAsync("safePassageAuthSession.clearAuthToken");
                 Api.SignOut();
                 throw new InvalidOperationException("This account does not have administrator access. Use User Login instead.");
             }
+            await JS.InvokeVoidAsync("safePassageAuthSession.saveAuthToken", Api.AccessToken);
             Navigation.NavigateTo("/dashboard");
         }
         catch (Exception exception) { Error = exception.Message; }

@@ -1,4 +1,14 @@
 window.safePassageAuthSession = {
+    _authKey: "safePassage.authToken",
+    getAuthToken() {
+        return window.sessionStorage.getItem(this._authKey);
+    },
+    saveAuthToken(token) {
+        window.sessionStorage.setItem(this._authKey, token);
+    },
+    clearAuthToken() {
+        window.sessionStorage.removeItem(this._authKey);
+    },
     _mfaKey(mode) {
         return mode === "admin" ? "safePassage.pendingMfaSession.admin" : "safePassage.pendingMfaSession.user";
     },

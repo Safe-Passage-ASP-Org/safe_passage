@@ -467,10 +467,12 @@
     {
         if (Api.IsAdministrator)
         {
+            await JS.InvokeVoidAsync("safePassageAuthSession.clearAuthToken");
             await JS.InvokeVoidAsync("safePassageAppearance.reset");
             Api.SignOut();
             throw new InvalidOperationException("Administrators must use Admin Login and verify the emailed OTP.");
         }
+        await JS.InvokeVoidAsync("safePassageAuthSession.saveAuthToken", Api.AccessToken);
         if (!string.IsNullOrWhiteSpace(OidcReturnUrl))
         {
             var completionUrl = await Api.CreateOidcSessionAsync(OidcReturnUrl);

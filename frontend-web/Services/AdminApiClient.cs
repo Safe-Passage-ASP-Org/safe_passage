@@ -1079,6 +1079,12 @@ public sealed class AdminApiClient(HttpClient http)
             : new AuthenticationHeaderValue("Bearer", token);
     }
 
+    public void RestoreToken(string token)
+    {
+        if (!string.IsNullOrWhiteSpace(token))
+            SetToken(token);
+    }
+
     private static string? ReadClaim(string? token, params string[] claimTypes)
     {
         if (string.IsNullOrWhiteSpace(token))
