@@ -1,0 +1,193 @@
+using System.Reflection;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SafePassage.Api.Controllers;
+using SafePassage.Api.Data;
+using SafePassage.Api.Models;
+using SafePassage.Api.Services;
+using Xunit;
+
+namespace SafePassage.Api.Tests;
+
+public sealed class OrganizationSelfServiceTests
+{
+    [Fact]
+    public async Task Create_MakesCallerOwnerAndStartsWithoutApplications()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Username = "owner", Email = "owner@example.com" };
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateController(dbContext, CreateSubscriptionService(true), user.Id);
+        var response = await controller.Create(
+            new SelfServiceOrganizationsController.CreateOrganizationRequest("Acme", "Finance team"),
+            CancellationToken.None);
+
+        var result = Assert.IsType<CreatedResult>(response.Result);
+        var organization = await dbContext.Organizations
+            .Include(candidate => candidate.Memberships)
+            .SingleAsync();
+        Assert.Equal("Acme", organization.Name);
+        Assert.Equal(user.Id, organization.Memberships.Single().UserId);
+        Assert.Equal(OrganizationMembershipRole.Owner, organization.Memberships.Single().Role);
+        Assert.Equal(OrganizationMembershipStatus.Active, organization.Memberships.Single().Status);
+        Assert.Empty(dbContext.ApplicationOrganizationAccesses);
+        Assert.NotNull(result.Value);
+    }
+
+    [Fact]
+    public async Task Create_RequiresActiveSubscription()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Username = "free", Email = "free@example.com" };
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateController(dbContext, CreateSubscriptionService(false), user.Id);
+        var response = await controller.Create(
+            new SelfServiceOrganizationsController.CreateOrganizationRequest("Acme", null),
+            CancellationToken.None);
+
+        Assert.IsType<ObjectResult>(response.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, ((ObjectResult)response.Result!).StatusCode);
+        Assert.Empty(dbContext.Organizations);
+    }
+
+    [Fact]
+    public async Task AddApplication_RequiresOwnerOrManagerMembership()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Username = "member", Email = "member@example.com" };
+        var organization = new Organization { Id = Guid.NewGuid(), Name = "Acme" };
+        var application = new Application { Id = Guid.NewGuid(), Name = "Company Finance", IsPublished = true };
+        dbContext.AddRange(user, organization, application);
+        dbContext.OrganizationMemberships.Add(new OrganizationMembership
+        {
+            OrganizationId = organization.Id,
+            UserId = user.Id,
+            Role = OrganizationMembershipRole.Member,
+            Status = OrganizationMembershipStatus.Active
+        });
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateApplicationsController(dbContext, CreateSubscriptionService(true), user.Id);
+        var response = await controller.AddApplication(organization.Id, application.Id, CancellationToken.None);
+
+        Assert.IsType<ForbidResult>(response);
+        Assert.Empty(dbContext.ApplicationOrganizationAccesses);
+    }
+
+    [Fact]
+    public async Task AddApplication_ConnectsPublishedAppToOwnerOrganization()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Username = "owner", Email = "owner@example.com" };
+        var member = new User { Id = Guid.NewGuid(), Username = "member", Email = "member@example.com" };
+        var organization = new Organization { Id = Guid.NewGuid(), Name = "Acme" };
+        var application = new Application
+        {
+            Id = Guid.NewGuid(),
+            Name = "Company Finance",
+            Description = "Demo finance app",
+            IsPublished = true
+        };
+        dbContext.AddRange(user, member, organization, application);
+        dbContext.OrganizationMemberships.Add(new OrganizationMembership
+        {
+            OrganizationId = organization.Id,
+            UserId = user.Id,
+            Role = OrganizationMembershipRole.Owner,
+            Status = OrganizationMembershipStatus.Active
+        });
+        dbContext.OrganizationMemberships.Add(new OrganizationMembership
+        {
+            OrganizationId = organization.Id,
+            UserId = member.Id,
+            Role = OrganizationMembershipRole.Member,
+            Status = OrganizationMembershipStatus.Active
+        });
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateApplicationsController(dbContext, CreateSubscriptionService(true), user.Id);
+        var before = await controller.GetCatalog(organization.Id, CancellationToken.None);
+        var beforeItems = Assert.IsAssignableFrom<IReadOnlyList<OrganizationApplicationsController.OrganizationApplicationCatalogItem>>(
+            Assert.IsType<OkObjectResult>(before.Result).Value);
+        Assert.False(Assert.Single(beforeItems).IsAdded);
+
+        var addResponse = await controller.AddApplication(organization.Id, application.Id, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(addResponse);
+        Assert.True(await dbContext.ApplicationOrganizationAccesses.AnyAsync(
+            access => access.OrganizationId == organization.Id && access.ApplicationId == application.Id));
+        var memberController = new UserApplicationsController(dbContext)
+        {
+            ControllerContext = CreateControllerContext(member.Id)
+        };
+        var memberApplications = await memberController.GetMine(CancellationToken.None);
+        var accessibleApplications = Assert.IsAssignableFrom<IReadOnlyList<UserApplicationsController.AccessibleApplication>>(
+            Assert.IsType<OkObjectResult>(memberApplications.Result).Value);
+        Assert.Equal(application.Id, Assert.Single(accessibleApplications).Id);
+
+        var after = await controller.GetCatalog(organization.Id, CancellationToken.None);
+        var afterItems = Assert.IsAssignableFrom<IReadOnlyList<OrganizationApplicationsController.OrganizationApplicationCatalogItem>>(
+            Assert.IsType<OkObjectResult>(after.Result).Value);
+        Assert.True(Assert.Single(afterItems).IsAdded);
+    }
+
+    private static SelfServiceOrganizationsController CreateController(
+        ApplicationDbContext dbContext,
+        ISubscriptionService subscriptionService,
+        Guid userId) =>
+        new(dbContext, subscriptionService)
+        {
+            ControllerContext = CreateControllerContext(userId)
+        };
+
+    private static OrganizationApplicationsController CreateApplicationsController(
+        ApplicationDbContext dbContext,
+        ISubscriptionService subscriptionService,
+        Guid userId) =>
+        new(dbContext, subscriptionService)
+        {
+            ControllerContext = CreateControllerContext(userId)
+        };
+
+    private static ControllerContext CreateControllerContext(Guid userId) =>
+        new()
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    "test"))
+            }
+        };
+
+    private static ISubscriptionService CreateSubscriptionService(bool hasEntitlement)
+    {
+        var service = DispatchProxy.Create<ISubscriptionService, SubscriptionServiceProxy>();
+        ((SubscriptionServiceProxy)(object)service).HasEntitlement = hasEntitlement;
+        return service;
+    }
+
+    private static ApplicationDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+
+    public class SubscriptionServiceProxy : DispatchProxy
+    {
+        public bool HasEntitlement { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(ISubscriptionService.HasActiveEntitlementAsync))
+                return Task.FromResult(HasEntitlement);
+
+            throw new NotSupportedException($"Unexpected subscription call: {targetMethod?.Name}");
+        }
+    }
+}

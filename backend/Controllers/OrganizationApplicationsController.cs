@@ -1,0 +1,139 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SafePassage.Api.Data;
+using SafePassage.Api.Models;
+using SafePassage.Api.Services;
+
+namespace SafePassage.Api.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/organizations/{organizationId:guid}/applications")]
+public sealed class OrganizationApplicationsController(
+    ApplicationDbContext dbContext,
+    ISubscriptionService subscriptionService) : ControllerBase
+{
+    [HttpGet("catalog")]
+    public async Task<ActionResult<IReadOnlyList<OrganizationApplicationCatalogItem>>> GetCatalog(
+        Guid organizationId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
+        if (accessError is not null)
+            return accessError;
+
+        var applications = await dbContext.Applications.AsNoTracking()
+            .Where(application => application.IsPublished)
+            .OrderBy(application => application.Name)
+            .Select(application => new OrganizationApplicationCatalogItem(
+                application.Id,
+                application.Name,
+                application.Description,
+                application.LaunchUrl,
+                application.Category,
+                dbContext.ApplicationOrganizationAccesses.Any(access =>
+                    access.OrganizationId == organizationId && access.ApplicationId == application.Id)))
+            .ToListAsync(cancellationToken);
+
+        return Ok(applications);
+    }
+
+    [HttpPost("{applicationId:guid}")]
+    public async Task<IActionResult> AddApplication(
+        Guid organizationId,
+        Guid applicationId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
+        if (accessError is not null)
+            return accessError;
+
+        var application = await dbContext.Applications.SingleOrDefaultAsync(
+            candidate => candidate.Id == applicationId && candidate.IsPublished,
+            cancellationToken);
+        if (application is null)
+            return NotFound(new { message = "The application is not available in the catalog." });
+
+        var alreadyAdded = await dbContext.ApplicationOrganizationAccesses.AnyAsync(
+            access => access.OrganizationId == organizationId && access.ApplicationId == applicationId,
+            cancellationToken);
+        if (alreadyAdded)
+            return Conflict(new { message = "This application is already connected to the organization." });
+
+        dbContext.ApplicationOrganizationAccesses.Add(new ApplicationOrganizationAccess
+        {
+            OrganizationId = organizationId,
+            ApplicationId = applicationId
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { message = "Application connected to the organization." });
+    }
+
+    private async Task<ActionResult?> ValidateManagerAccessAsync(
+        Guid organizationId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var userExists = await dbContext.Users.AnyAsync(
+            user => user.Id == userId && user.IsActive,
+            cancellationToken);
+        if (!userExists)
+            return Unauthorized();
+
+        var isPlatformAdmin = User.IsInRole("Admin")
+            || User.IsInRole("Administrator")
+            || User.IsInRole("Super Admin");
+        if (!isPlatformAdmin
+            && !await subscriptionService.HasActiveEntitlementAsync(userId, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Organization access requires an active Pro subscription."
+            });
+        }
+
+        var organizationExists = await dbContext.Organizations.AnyAsync(
+            organization => organization.Id == organizationId && organization.IsActive,
+            cancellationToken);
+        if (!organizationExists)
+            return NotFound();
+
+        if (isPlatformAdmin)
+            return null;
+
+        var membership = await dbContext.OrganizationMemberships.SingleOrDefaultAsync(
+            candidate => candidate.OrganizationId == organizationId
+                && candidate.UserId == userId
+                && candidate.Status == OrganizationMembershipStatus.Active,
+            cancellationToken);
+        if (membership is null)
+            return NotFound();
+        if (membership.Role is not (OrganizationMembershipRole.Owner or OrganizationMembershipRole.Manager))
+            return Forbid();
+
+        return null;
+    }
+
+    private bool TryGetUserId(out Guid userId)
+    {
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(claim, out userId);
+    }
+
+    public sealed record OrganizationApplicationCatalogItem(
+        Guid Id,
+        string Name,
+        string Description,
+        string LaunchUrl,
+        string Category,
+        bool IsAdded);
+}

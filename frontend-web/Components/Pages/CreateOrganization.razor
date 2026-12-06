@@ -1,0 +1,69 @@
+@page "/organizations/create"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Create Organization – Safe Passage</PageTitle>
+<div class="sp-page-header">
+    <h1 class="sp-page-title">Create an Organization</h1>
+    <p class="sp-page-subtitle">Create your company workspace, then invite members and connect applications.</p>
+</div>
+
+<section class="sp-card organization-create-card">
+    <form @onsubmit="CreateAsync" @onsubmit:preventDefault="true">
+        <label>
+            Organization name
+            <input required maxlength="120" @bind="Name" />
+        </label>
+        <label>
+            Description <span>(optional)</span>
+            <textarea maxlength="1000" rows="3" @bind="Description"></textarea>
+        </label>
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="organization-create-error" role="alert">@Error</p>
+        }
+        <button type="submit" disabled="@Saving">@(Saving ? "Creating…" : "Create Organization")</button>
+    </form>
+</section>
+
+<style>
+    .organization-create-card{max-width:620px;padding:24px}
+    .organization-create-card form{display:grid;gap:16px}
+    .organization-create-card label{display:grid;gap:7px;font-size:13px;font-weight:650}
+    .organization-create-card label span{font-weight:400;color:#64748b}
+    .organization-create-card input,.organization-create-card textarea{border:1px solid #cbd5dc;border-radius:6px;padding:10px;font:inherit;font-size:14px}
+    .organization-create-card button{justify-self:start;border:0;border-radius:5px;background:#087f75;color:#fff;padding:10px 15px;font-weight:700;cursor:pointer}
+    .organization-create-card button:disabled{opacity:.6;cursor:wait}
+    .organization-create-error{margin:0;color:#9d332b;font-size:13px}
+</style>
+
+@code {
+    private string Name = "";
+    private string Description = "";
+    private string Error = "";
+    private bool Saving;
+
+    private async Task CreateAsync()
+    {
+        if (Saving)
+            return;
+
+        Saving = true;
+        Error = "";
+        try
+        {
+            var organization = await Api.CreateSelfServiceOrganizationAsync(Name, Description);
+            Navigation.NavigateTo($"/organization-applications?organizationId={organization.Id}");
+        }
+        catch (Exception exception)
+        {
+            Error = exception.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+}
