@@ -21,6 +21,10 @@ public sealed class ApplicationsController(
     {
         var applications = await dbContext.Applications
             .AsNoTracking()
+            .Where(application =>
+                application.Id != DbInitializer.FinanceTestApplicationId
+                && application.Id != DbInitializer.TeamWorkspaceDemoApplicationId
+                && application.Id != DbInitializer.LearningHubDemoApplicationId)
             .OrderBy(application => application.Name)
             .Select(application => new ApplicationSummary(
                 application.Id,
