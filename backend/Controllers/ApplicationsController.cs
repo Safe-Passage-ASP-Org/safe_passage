@@ -103,44 +103,6 @@ public sealed class ApplicationsController(
             message = "Application access is managed through Organization connections by Organization Owners and Managers."
         });
 
-    [HttpPost]
-    public async Task<ActionResult<ApplicationSummary>> Create([FromBody] ApplicationRequest request, CancellationToken cancellationToken)
-    {
-        if (!ValidApplicationDetails(request, out var detailsError))
-            return BadRequest(new { message = detailsError });
-
-        var application = new Application
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name!.Trim(),
-            Description = request.Description?.Trim() ?? string.Empty,
-            LaunchUrl = NormalizeLaunchUrl(request.LoginUrl ?? request.LaunchUrl),
-            Category = request.Category!.Trim(),
-            AutoFillUsername = request.AutoFillUsername?.Trim() ?? string.Empty,
-            EncryptedAutoFillPassword = credentialProtector.Protect(request.AutoFillPassword),
-            ClientType = request.ClientType == "public" ? "public" : "confidential",
-            RedirectUris = NormalizeUris(request.RedirectUris),
-            PostLogoutRedirectUris = NormalizeUris(request.PostLogoutRedirectUris),
-            AllowedScopes = NormalizeScopes(request.AllowedScopes),
-            IsPublished = request.IsPublished ?? false,
-            AllowAccessRequests = false
-        };
-
-        if (!ValidOidcConfiguration(application, out var oidcError))
-            return BadRequest(new { message = oidcError });
-
-        if (HasOidcConfiguration(application))
-            application.ClientId = Guid.NewGuid().ToString("N");
-
-        dbContext.Applications.Add(application);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        var secret = HasOidcConfiguration(application)
-            ? await RegisterClientAsync(application, cancellationToken)
-            : null;
-
-        return CreatedAtAction(nameof(GetById), new { id = application.Id }, ToSummary(application, 0, 0, secret));
-    }
-
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<ApplicationSummary>> Update(Guid id, [FromBody] ApplicationRequest request, CancellationToken cancellationToken)
     {

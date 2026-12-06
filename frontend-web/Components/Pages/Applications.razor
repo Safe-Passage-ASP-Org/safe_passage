@@ -5,7 +5,7 @@
 
 <PageTitle>Applications – Safe Passage</PageTitle>
 <div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Manage the published catalog. Organization Owners and Managers connect customer applications to their organizations.</p></div>
-<div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>App registrations and access assignments</span></div><button class="apps-primary" @onclick="OpenCreate" disabled="@Saving">＋ Register application</button></div>
+<div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>Application details and organization availability</span></div></div>
 <div class="apps-sort"><input type="search" aria-label="Search applications" placeholder="Search applications…" @bind="SearchTerm" @bind:event="oninput" /><label for="application-sort">Sort by</label><select id="application-sort" aria-label="Sort applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="users-desc">Most user assignments</option><option value="groups-desc">Most group assignments</option></select></div>
 @if (!string.IsNullOrWhiteSpace(Error)) { <div class="apps-alert" role="alert">@Error</div> }
 @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="apps-notice" role="status">@Notice@if (!string.IsNullOrWhiteSpace(NewClientSecret)) { <p>New client secret (shown once): <code>@NewClientSecret</code></p> }</div> }
@@ -21,7 +21,7 @@
     </section>
 }
 @if (Loading) { <p class="apps-state" role="status">Loading applications…</p> }
-else if (RegisteredApplications.Count == 0) { <div class="sp-card apps-state">No applications registered. Register an application to configure access assignments.</div> }
+else if (RegisteredApplications.Count == 0) { <div class="sp-card apps-state">No applications are registered.</div> }
 else if (!FilteredApplications.Any()) { <div class="sp-card apps-state">No applications match “@SearchTerm”. Try another search.</div> }
 else
 {
@@ -55,7 +55,7 @@ else
 @if (EditModal)
 {
     <div class="apps-backdrop" @onclick="CloseModals"><section class="apps-modal" role="dialog" aria-modal="true" aria-labelledby="app-title" @onclick:stopPropagation="true">
-        <header><div><small>APPLICATION REGISTRY</small><h2 id="app-title">@(Editing is null ? "Register application" : "Edit application")</h2></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
+        <header><div><small>APPLICATION REGISTRY</small><h2 id="app-title">Edit application</h2></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
         <form @onsubmit="SaveAppAsync" @onsubmit:preventDefault="true">
             <label>Application Name<input required maxlength="200" @bind="Draft.Name" /></label>
             <label>Login/Web URL<input required type="url" maxlength="2048" @bind="Draft.LaunchUrl" placeholder="https://example.com/login" /><small>Users open this address from My Applications. Use an HTTPS URL.</small></label>
@@ -68,7 +68,7 @@ else
             <footer>
                 @if (Editing is not null) { <button type="button" class="apps-delete" @onclick="DeleteAppAsync" disabled="@Saving">Delete</button> }
                 <button type="button" class="apps-cancel" @onclick="CloseModals" disabled="@Saving">Cancel</button>
-                <button class="apps-primary" type="submit" disabled="@Saving">@(Saving ? "Saving…" : Editing is null ? "Register application" : "Save changes")</button>
+                <button class="apps-primary" type="submit" disabled="@Saving">@(Saving ? "Saving…" : "Save changes")</button>
             </footer></form>
     </section></div>
 }
@@ -134,7 +134,6 @@ else
         finally { ReviewingSites.Remove(site.Id); }
     }
 
-    private void OpenCreate() { Editing = null; Draft = new(); FormError = ""; EditModal = true; }
     private void OpenEdit(AdminApplication app) { Editing = app; Draft = new() { Name = app.Name, Description = app.Description, LaunchUrl = app.LaunchUrl, Category = app.Category, AutoFillUsername = app.AutoFillUsername, HasAutoFillPassword = app.HasAutoFillPassword, IsPublished = app.IsPublished, AllowAccessRequests = app.AllowAccessRequests }; FormError = ""; EditModal = true; }
     private void CloseModals() { if (!Saving) EditModal = false; }
     private async Task SaveAppAsync()
@@ -144,7 +143,8 @@ else
         NewClientSecret = "";
         try
         {
-            NewClientSecret = await Api.SaveApplicationAsync(Draft, Editing?.Id) ?? "";
+            if (Editing is null) return;
+            NewClientSecret = await Api.SaveApplicationAsync(Draft, Editing.Id) ?? "";
             EditModal = false;
             Notice = string.IsNullOrWhiteSpace(NewClientSecret)
                 ? "Application saved. Organization Owners and Managers can connect it to their Organizations."

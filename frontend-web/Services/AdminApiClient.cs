@@ -856,12 +856,10 @@ public sealed class AdminApiClient(HttpClient http)
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    public async Task<string?> SaveApplicationAsync(AdminApplicationForm application, Guid? id, CancellationToken cancellationToken = default)
+    public async Task<string?> SaveApplicationAsync(AdminApplicationForm application, Guid id, CancellationToken cancellationToken = default)
     {
         var payload = new { application.Name, application.Description, LoginUrl = application.LaunchUrl, application.Category, application.AutoFillUsername, application.AutoFillPassword, application.IsPublished, application.AllowAccessRequests };
-        using var response = id is null
-            ? await http.PostAsJsonAsync("api/admin/applications", payload, cancellationToken)
-            : await http.PutAsJsonAsync($"api/admin/applications/{id}", payload, cancellationToken);
+        using var response = await http.PutAsJsonAsync($"api/admin/applications/{id}", payload, cancellationToken);
         if (!response.IsSuccessStatusCode) await EnsureSuccessAsync(response, cancellationToken);
         var saved = await response.Content.ReadFromJsonAsync<AdminApplication>(cancellationToken: cancellationToken);
         return saved?.ClientSecret;
