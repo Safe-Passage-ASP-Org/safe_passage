@@ -5,7 +5,13 @@
 @inject IJSRuntime JS
 
 <PageTitle>Settings – Safe Passage</PageTitle>
-<div class="sp-page-header settings-page-heading"><h1 class="sp-page-title">Settings</h1><p class="sp-page-subtitle">Manage your Safe Passage account and security preferences.</p></div>
+<div class="sp-page-header settings-page-heading">
+    <div><h1 class="sp-page-title">Settings</h1><p class="sp-page-subtitle">Manage your Safe Passage account and security preferences.</p></div>
+    <button type="button" class="settings-header-signout" @onclick="() => ShowSignOutConfirmation = true">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h8v12H6v-2h2v1h4V3H8v1H6zm1 3 3 3-3 3V9H1V7h6z" /></svg>
+        <span>Sign out</span>
+    </button>
+</div>
 
 <div class="settings-layout">
     <nav class="settings-sidebar" aria-label="Settings sections">
@@ -24,11 +30,6 @@
             </button>
         </div>
 
-        <div class="settings-nav-footer">
-            <button type="button" class="settings-nav-item settings-nav-signout" @onclick="() => ShowSignOutConfirmation = true">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h8v12H6v-2h2v1h4V3H8v1H6zm1 3 3 3-3 3V9H1V7h6z" /></svg><span>Sign out</span>
-            </button>
-        </div>
     </nav>
 
     <section class="settings-content" aria-live="polite">
@@ -230,19 +231,19 @@
 }
 
 <style>
-    .settings-page-heading{margin-bottom:22px}
+    .settings-page-heading{margin-bottom:22px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+    .settings-header-signout{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 11px;border:1px solid #fda29b;border-radius:6px;background:#fff;color:#b42318;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+    .settings-header-signout svg{width:15px;height:15px;fill:currentColor}
+    .settings-header-signout:hover{background:#fff1f0}
+    .settings-header-signout:focus-visible{outline:3px solid #fda29b;outline-offset:2px}
     .settings-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:30px;max-width:1100px;align-items:start}
-    .settings-sidebar{min-height:440px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:0 18px 0 0;border-right:1px solid #d8dee4}
-    .settings-nav-group,.settings-nav-footer{display:grid;gap:3px}
-    .settings-nav-footer{padding-top:12px;border-top:1px solid #d8dee4}
+    .settings-sidebar{min-height:440px;display:flex;flex-direction:column;gap:18px;padding:0 18px 0 0;border-right:1px solid #d8dee4}
+    .settings-nav-group{display:grid;gap:3px}
     .settings-nav-item{width:100%;min-height:36px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:0;border-radius:6px;background:transparent;color:#334155;text-align:left;font:inherit;font-size:13px;cursor:pointer}
     .settings-nav-item svg{width:16px;height:16px;flex:0 0 16px;fill:currentColor;color:#64748b}
     .settings-nav-item:hover{background:#f1f5f9;color:#0f172a}
     .settings-nav-item.active{background:#eaf2f8;color:#0f172a;font-weight:650;box-shadow:inset 2px 0 #0969da}
     .settings-nav-item.active svg{color:#0969da}
-    .settings-nav-signout{color:#b42318}
-    .settings-nav-signout svg{color:#b42318}
-    .settings-nav-signout:hover{background:#fff1f0;color:#b42318}
     .settings-content{min-width:0}
     .settings-content-heading{padding:0 0 14px;margin:0 0 16px;border-bottom:1px solid #d8dee4}
     .settings-content-heading h2{margin:0 0 5px;color:#1f2328;font-size:22px;font-weight:600}
@@ -324,7 +325,7 @@
     .dark-preview i,.dark-preview i:first-child{background:#21262d}
     .dark-preview i:nth-child(2){background:#30363d}
     @@media(max-width:760px){.settings-layout{grid-template-columns:190px minmax(0,1fr);gap:20px}.settings-sidebar{padding-right:12px}}
-    @@media(max-width:600px){.settings-layout{grid-template-columns:1fr;gap:18px}.settings-sidebar{min-height:0;padding:0 0 14px;border-right:0;border-bottom:1px solid #d8dee4}.settings-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-nav-footer{padding-top:8px}.settings-content-heading h2{font-size:20px}.settings-panel{padding:16px}.settings-link-panel{align-items:flex-start;flex-direction:column}.settings-details>div{grid-template-columns:100px minmax(0,1fr)}}
+    @@media(max-width:600px){.settings-layout{grid-template-columns:1fr;gap:18px}.settings-sidebar{min-height:0;padding:0 0 14px;border-right:0;border-bottom:1px solid #d8dee4}.settings-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page-heading{align-items:flex-start}.settings-header-signout{min-height:34px;padding:6px 9px}.settings-content-heading h2{font-size:20px}.settings-panel{padding:16px}.settings-link-panel{align-items:flex-start;flex-direction:column}.settings-details>div{grid-template-columns:100px minmax(0,1fr)}}
 </style>
 
 @code {
