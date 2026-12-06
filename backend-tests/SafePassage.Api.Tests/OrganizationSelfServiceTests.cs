@@ -40,7 +40,7 @@ public sealed class OrganizationSelfServiceTests
     }
 
     [Fact]
-    public async Task Create_RequiresProEntitlement()
+    public async Task Create_FreeUserCanCreateOneOrganization()
     {
         await using var dbContext = CreateDbContext();
         var user = new User { Id = Guid.NewGuid(), Username = "free", Email = "free@example.com" };
@@ -48,13 +48,41 @@ public sealed class OrganizationSelfServiceTests
         await dbContext.SaveChangesAsync();
 
         var controller = CreateController(dbContext, CreateSubscriptionService(false), user.Id);
-        var response = await controller.Create(
+        var firstResponse = await controller.Create(
             new SelfServiceOrganizationsController.CreateOrganizationRequest("Acme", null),
             CancellationToken.None);
+        var secondResponse = await controller.Create(
+            new SelfServiceOrganizationsController.CreateOrganizationRequest("Second workspace", null),
+            CancellationToken.None);
 
-        Assert.IsType<ObjectResult>(response.Result);
-        Assert.Equal(StatusCodes.Status403Forbidden, ((ObjectResult)response.Result!).StatusCode);
-        Assert.Empty(dbContext.Organizations);
+        Assert.IsType<CreatedResult>(firstResponse.Result);
+        Assert.IsType<ConflictObjectResult>(secondResponse.Result);
+        Assert.Single(dbContext.Organizations);
+    }
+
+    [Fact]
+    public async Task Create_ProUserCanCreateUpToFiveOrganizations()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Username = "pro", Email = "pro@example.com" };
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateController(dbContext, CreateSubscriptionService(true), user.Id);
+        for (var index = 1; index <= 5; index++)
+        {
+            var response = await controller.Create(
+                new SelfServiceOrganizationsController.CreateOrganizationRequest($"Workspace {index}", null),
+                CancellationToken.None);
+            Assert.IsType<CreatedResult>(response.Result);
+        }
+
+        var sixthResponse = await controller.Create(
+            new SelfServiceOrganizationsController.CreateOrganizationRequest("Workspace 6", null),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(sixthResponse.Result);
+        Assert.Equal(5, await dbContext.Organizations.CountAsync());
     }
 
     [Fact]
@@ -97,7 +125,7 @@ public sealed class OrganizationSelfServiceTests
         });
         await dbContext.SaveChangesAsync();
 
-        var controller = CreateApplicationsController(dbContext, CreateSubscriptionService(true), user.Id);
+        var controller = CreateApplicationsController(dbContext, user.Id);
         var response = await controller.AddApplication(organization.Id, application.Id, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(response);
@@ -135,7 +163,7 @@ public sealed class OrganizationSelfServiceTests
         });
         await dbContext.SaveChangesAsync();
 
-        var controller = CreateApplicationsController(dbContext, CreateSubscriptionService(true), user.Id);
+        var controller = CreateApplicationsController(dbContext, user.Id);
         var before = await controller.GetCatalog(organization.Id, CancellationToken.None);
         var beforeItems = Assert.IsAssignableFrom<IReadOnlyList<OrganizationApplicationsController.OrganizationApplicationCatalogItem>>(
             Assert.IsType<OkObjectResult>(before.Result).Value);
@@ -179,9 +207,8 @@ public sealed class OrganizationSelfServiceTests
 
     private static OrganizationApplicationsController CreateApplicationsController(
         ApplicationDbContext dbContext,
-        ISubscriptionService subscriptionService,
         Guid userId) =>
-        new(dbContext, subscriptionService)
+        new(dbContext)
         {
             ControllerContext = CreateControllerContext(userId)
         };
