@@ -47,7 +47,11 @@ else if (VisibleOrganizations.Count == 0)
 {
     <section class="sp-card org-state">
         <strong>@(ShowArchived ? "No archived organizations" : "No organizations yet")</strong>
-        <span>@(ShowArchived ? "Archived organizations will appear here." : "Organizations you own, belong to, or are invited to will appear here.")</span>
+        <span>@(ShowArchived
+            ? "Archived organizations will appear here."
+            : Api.IsAdministrator
+                ? "All active Safe Passage organizations will appear here."
+                : "Organizations you own, belong to, or are invited to will appear here.")</span>
     </section>
 }
 else
