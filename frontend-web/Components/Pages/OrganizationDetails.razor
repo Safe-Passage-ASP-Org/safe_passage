@@ -199,35 +199,59 @@ else if (Organization is not null)
             {
                 <div class="org-detail-state" role="status">Loading your applications…</div>
             }
-            else if (PersonalApplications.Count == 0)
-            {
-                <div class="org-manage-apps-empty">Add an application to <a href="/my-applications">My Applications</a> first, then you can share it here.</div>
-            }
             else
             {
                 <div class="org-manage-apps-list">
-                    @foreach (var application in PersonalApplications)
-                    {
-                        <article class="org-manage-app-row">
-                            <div><strong>@application.Name</strong><small>@(string.IsNullOrWhiteSpace(application.Description) ? application.LaunchUrl : application.Description)</small></div>
-                            @if (ConfirmApplicationChangeId == application.Id)
-                            {
-                                <div class="org-manage-app-confirm" role="group" aria-label="Confirm application change">
-                                    <span>@(ConfirmApplicationChangeIsRemoval ? $"Remove {application.Name} from this Organization?" : $"Share {application.Name} with Organization members?")</span>
-                                    <button type="button" class="@(ConfirmApplicationChangeIsRemoval ? "org-detail-danger" : "org-detail-primary")" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => ConfirmPersonalApplicationChangeAsync(application)">@(ApplicationBusy.Contains(application.Id) ? "Saving…" : ConfirmApplicationChangeIsRemoval ? "Confirm remove" : "Confirm add")</button>
-                                    <button type="button" class="org-detail-secondary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="CancelApplicationChange">Cancel</button>
-                                </div>
-                            }
-                            else if (application.IsAdded)
-                            {
-                                <button type="button" class="org-detail-danger" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => BeginApplicationChange(application, true)">Remove</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="org-detail-primary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => BeginApplicationChange(application, false)">Add</button>
-                            }
-                        </article>
-                    }
+                    <section class="org-manage-app-group" aria-labelledby="your-org-apps-title">
+                        <h3 id="your-org-apps-title">Your Applications <span>@YourApplications.Count()</span></h3>
+                        @if (!YourApplications.Any())
+                        {
+                            <div class="org-manage-apps-empty">Add applications in <a href="/my-applications">My Applications</a> to share them with this Organization.</div>
+                        }
+                        @foreach (var application in YourApplications)
+                        {
+                            <article class="org-manage-app-row">
+                                <div><strong>@application.Name</strong><small>@(string.IsNullOrWhiteSpace(application.Description) ? application.LaunchUrl : application.Description)</small></div>
+                                @if (ConfirmApplicationChangeId == application.Id)
+                                {
+                                    <div class="org-manage-app-confirm" role="group" aria-label="Confirm adding @application.Name">
+                                        <span>Share @application.Name with Organization members?</span>
+                                        <button type="button" class="org-detail-primary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => ConfirmPersonalApplicationChangeAsync(application)">@(ApplicationBusy.Contains(application.Id) ? "Saving…" : "Confirm add")</button>
+                                        <button type="button" class="org-detail-secondary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="CancelApplicationChange">Cancel</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button type="button" class="org-detail-primary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => BeginApplicationChange(application, false)">Add</button>
+                                }
+                            </article>
+                        }
+                    </section>
+                    <section class="org-manage-app-group" aria-labelledby="added-org-apps-title">
+                        <h3 id="added-org-apps-title">Added Applications <span>@AddedApplications.Count()</span></h3>
+                        @if (!AddedApplications.Any())
+                        {
+                            <div class="org-manage-apps-empty">No applications have been added to this Organization yet.</div>
+                        }
+                        @foreach (var application in AddedApplications)
+                        {
+                            <article class="org-manage-app-row">
+                                <div><strong>@application.Name</strong><small>@(string.IsNullOrWhiteSpace(application.Description) ? application.LaunchUrl : application.Description)</small></div>
+                                @if (ConfirmApplicationChangeId == application.Id)
+                                {
+                                    <div class="org-manage-app-confirm" role="group" aria-label="Confirm removing @application.Name">
+                                        <span>Remove @application.Name from this Organization?</span>
+                                        <button type="button" class="org-detail-danger" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => ConfirmPersonalApplicationChangeAsync(application)">@(ApplicationBusy.Contains(application.Id) ? "Saving…" : "Confirm remove")</button>
+                                        <button type="button" class="org-detail-secondary" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="CancelApplicationChange">Cancel</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button type="button" class="org-detail-danger" disabled="@ApplicationBusy.Contains(application.Id)" @onclick="() => BeginApplicationChange(application, true)">Remove</button>
+                                }
+                            </article>
+                        }
+                    </section>
                 </div>
             }
             <p class="org-manage-apps-footnote">Only the shortcut name, description, and link are shared. Saved credentials stay private.</p>
@@ -237,7 +261,7 @@ else if (Organization is not null)
 }
 
 <style>
-    .org-manage-apps-modal{width:min(100%,560px)}.org-manage-apps-help{margin:0 0 14px;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-manage-apps-list{max-height:50vh;overflow:auto;border-top:1px solid var(--sp-topbar-border)}.org-manage-app-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--sp-topbar-border)}.org-manage-app-row>div{display:grid;gap:4px;min-width:0;flex:1}.org-manage-app-row strong{color:var(--sp-text-primary);font-size:13px}.org-manage-app-row small{overflow:hidden;color:var(--sp-text-secondary);font-size:11px;text-overflow:ellipsis;white-space:nowrap}.org-manage-apps-empty{padding:18px;border-radius:6px;background:var(--sp-bg-page);color:var(--sp-text-secondary);font-size:12px}.org-manage-apps-empty a{color:#087f75;font-weight:650}.org-manage-apps-footnote{margin:14px 0;color:var(--sp-text-secondary);font-size:10px}.org-manage-apps-modal footer{display:flex;justify-content:flex-end}.org-manage-app-confirm{display:grid;grid-template-columns:minmax(130px,1fr) auto auto;align-items:center;gap:6px;flex-basis:100%;padding-top:8px;color:var(--sp-text-secondary);font-size:10px}.org-manage-app-row:has(.org-manage-app-confirm){flex-wrap:wrap}.org-manage-app-confirm button{padding:7px 9px;font-size:10px}@@media(max-width:560px){.org-manage-app-confirm{grid-template-columns:1fr 1fr}.org-manage-app-confirm span{grid-column:1/-1}}
+    .org-manage-apps-modal{width:min(100%,560px)}.org-manage-apps-help{margin:0 0 14px;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-manage-apps-list{max-height:50vh;overflow:auto;border-top:1px solid var(--sp-topbar-border)}.org-manage-app-group{padding:5px 0 10px}.org-manage-app-group+ .org-manage-app-group{border-top:1px solid var(--sp-topbar-border);padding-top:14px}.org-manage-app-group h3{display:flex;justify-content:space-between;margin:5px 0 3px;color:var(--sp-text-primary);font-size:12px;font-weight:700}.org-manage-app-group h3 span{color:var(--sp-text-secondary);font-size:10px;font-weight:500}.org-manage-app-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--sp-topbar-border)}.org-manage-app-row>div{display:grid;gap:4px;min-width:0;flex:1}.org-manage-app-row strong{color:var(--sp-text-primary);font-size:13px}.org-manage-app-row small{overflow:hidden;color:var(--sp-text-secondary);font-size:11px;text-overflow:ellipsis;white-space:nowrap}.org-manage-apps-empty{padding:14px 12px;border-radius:6px;background:var(--sp-bg-page);color:var(--sp-text-secondary);font-size:11px}.org-manage-apps-empty a{color:#087f75;font-weight:650}.org-manage-apps-footnote{margin:14px 0;color:var(--sp-text-secondary);font-size:10px}.org-manage-apps-modal footer{display:flex;justify-content:flex-end}.org-manage-app-confirm{display:grid;grid-template-columns:minmax(130px,1fr) auto auto;align-items:center;gap:6px;flex-basis:100%;padding-top:8px;color:var(--sp-text-secondary);font-size:10px}.org-manage-app-row:has(.org-manage-app-confirm){flex-wrap:wrap}.org-manage-app-confirm button{padding:7px 9px;font-size:10px}@@media(max-width:560px){.org-manage-app-confirm{grid-template-columns:1fr 1fr}.org-manage-app-confirm span{grid-column:1/-1}}
 </style>
 
 <style>
@@ -262,6 +286,8 @@ else if (Organization is not null)
     private bool ManageApplicationsOpen;
     private bool LoadingPersonalApplications;
     private List<OrganizationShortcutItem> PersonalApplications = [];
+    private IEnumerable<OrganizationShortcutItem> YourApplications => PersonalApplications.Where(application => !application.IsAdded).OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<OrganizationShortcutItem> AddedApplications => PersonalApplications.Where(application => application.IsAdded).OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<Guid> ApplicationBusy = [];
     private Guid? ConfirmApplicationChangeId;
     private bool ConfirmApplicationChangeIsRemoval;
