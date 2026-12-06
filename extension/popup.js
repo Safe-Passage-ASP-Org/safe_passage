@@ -173,10 +173,8 @@ document.getElementById('saveSiteBtn').addEventListener('click', async () => {
     description: document.getElementById('siteDescription').value.trim(),
     siteUsername: document.getElementById('siteUser').value.trim(),
     sitePassword: document.getElementById('sitePass').value,
-    totpSecret: document.getElementById('siteTotpSecret').value,
   });
   document.getElementById('sitePass').value = '';
-  document.getElementById('siteTotpSecret').value = '';
   if (res?.ok) {
     const tab = await getActiveTab();
     if (tab?.id && tab.url?.startsWith('http') && new URL(tab.url).origin === res.origin) {

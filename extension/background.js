@@ -445,7 +445,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.accessToken}` },
         body: JSON.stringify({ name: msg.name.trim(), loginUrl: applicationUrl.href, category: msg.category || 'Other',
           description: (msg.description || '').trim(), autoFillUsername: msg.siteUsername || '',
-          password: msg.sitePassword || '', totpSecret: msg.totpSecret || '' }),
+          password: msg.sitePassword || '' }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || body.title || body.message || `Could not save site (${response.status})`);
