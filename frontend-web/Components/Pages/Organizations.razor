@@ -50,17 +50,22 @@
                 <h2 id="org-create-title">Create an Organization</h2>
                 <p role="status">Checking your plan…</p>
             }
-            else if (!IsPro)
+            else if (OwnedOrganizationCount >= OrganizationLimit)
             {
-                <span class="org-modal-kicker">PRO FEATURE</span>
+                <span class="org-modal-kicker">ORGANIZATION LIMIT</span>
                 <h2 id="org-create-title">Create an Organization</h2>
-                <p>Creating an Organization requires an active Pro plan. Upgrade to create a workspace, connect applications, and invite members.</p>
+                <p>@(IsPro
+                    ? "Your Pro plan allows up to five active organizations that you own. Archive an existing organization to create another."
+                    : "Your Free plan allows one active organization that you own. Archive it or upgrade to Pro to create up to five.")</p>
                 @if (!string.IsNullOrWhiteSpace(CreateError))
                 {
                     <p class="organization-create-error" role="alert">@CreateError</p>
                 }
                 <div class="org-modal-actions">
-                    <a class="org-primary org-upgrade-link" href="/subscription">View Pro plans</a>
+                    @if (!IsPro)
+                    {
+                        <a class="org-primary org-upgrade-link" href="/subscription">View Pro plans</a>
+                    }
                     <button type="button" class="org-secondary" @onclick="CloseCreateModal">Close</button>
                 </div>
             }
@@ -175,6 +180,8 @@ else
     private bool ShowCreateModal;
     private bool EntitlementLoading;
     private bool IsPro;
+    private int OrganizationLimit = 1;
+    private int OwnedOrganizationCount;
     private bool Creating;
     private Guid? ConfirmArchiveOrganizationId;
     private string Error = "";
@@ -194,7 +201,14 @@ else
         ShowCreateModal = true;
         EntitlementLoading = true;
         CreateError = "";
-        try { IsPro = (await Api.GetMySubscriptionEntitlementsAsync()).IsPro; }
+        try
+        {
+            IsPro = (await Api.GetMySubscriptionEntitlementsAsync()).IsPro;
+            OrganizationLimit = IsPro ? 5 : 1;
+            OrganizationItems = await Api.GetOrganizationsAsync();
+            OwnedOrganizationCount = OrganizationItems.Count(organization =>
+                organization.IsActive && organization.MembershipRole == "Owner");
+        }
         catch (Exception exception) { CreateError = exception.Message; }
         finally { EntitlementLoading = false; }
     }
@@ -207,7 +221,7 @@ else
 
     private async Task CreateOrganizationAsync()
     {
-        if (Creating || !IsPro || string.IsNullOrWhiteSpace(CreateName)) return;
+        if (Creating || OwnedOrganizationCount >= OrganizationLimit || string.IsNullOrWhiteSpace(CreateName)) return;
         Creating = true;
         CreateError = "";
         try

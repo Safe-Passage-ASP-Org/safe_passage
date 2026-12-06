@@ -33,17 +33,30 @@ public sealed class SelfServiceOrganizationsController(
             return Forbid();
 
         var entitlements = await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
-        if (!entitlements.IsPro)
-            return StatusCode(StatusCodes.Status403Forbidden, new
-            {
-                message = "Organization access requires an active Pro subscription."
-            });
+        var organizationLimit = entitlements.IsPro ? 5 : 1;
 
         var name = request.Name?.Trim();
         if (string.IsNullOrWhiteSpace(name) || name.Length > 120)
             return BadRequest(new { message = "Organization name is required and must be 120 characters or fewer." });
         if ((request.Description?.Length ?? 0) > 1000)
             return BadRequest(new { message = "Organization description must be 1000 characters or fewer." });
+
+        var ownedOrganizationCount = await dbContext.OrganizationMemberships.CountAsync(membership =>
+            membership.UserId == userId
+            && membership.Role == OrganizationMembershipRole.Owner
+            && membership.Status == OrganizationMembershipStatus.Active
+            && membership.Organization.IsActive,
+            cancellationToken);
+        if (ownedOrganizationCount >= organizationLimit)
+        {
+            var limitMessage = entitlements.IsPro
+                ? "Your Pro plan allows up to five active organizations that you own. Archive an existing organization to create another."
+                : "Your Free plan allows one active organization that you own. Archive it or upgrade to Pro to create up to five.";
+            return Conflict(new
+            {
+                message = limitMessage
+            });
+        }
 
         var now = DateTimeOffset.UtcNow;
         var organization = new Organization

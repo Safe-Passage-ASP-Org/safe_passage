@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SafePassage.Api.Data;
 using SafePassage.Api.Models;
-using SafePassage.Api.Services;
 
 namespace SafePassage.Api.Controllers;
 
@@ -12,8 +11,7 @@ namespace SafePassage.Api.Controllers;
 [ApiController]
 [Route("api/organizations/{organizationId:guid}/applications")]
 public sealed class OrganizationApplicationsController(
-    ApplicationDbContext dbContext,
-    ISubscriptionService subscriptionService) : ControllerBase
+    ApplicationDbContext dbContext) : ControllerBase
 {
     [HttpGet("catalog")]
     public async Task<ActionResult<IReadOnlyList<OrganizationApplicationCatalogItem>>> GetCatalog(
@@ -113,8 +111,7 @@ public sealed class OrganizationApplicationsController(
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var accessError = await ValidateManagerAccessAsync(
-            organizationId, userId, cancellationToken, requireActiveEntitlement: false);
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
         if (accessError is not null)
             return accessError;
 
@@ -173,8 +170,7 @@ public sealed class OrganizationApplicationsController(
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var accessError = await ValidateManagerAccessAsync(
-            organizationId, userId, cancellationToken, requireActiveEntitlement: false);
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
         if (accessError is not null)
             return accessError;
 
@@ -193,8 +189,7 @@ public sealed class OrganizationApplicationsController(
     private async Task<ActionResult?> ValidateManagerAccessAsync(
         Guid organizationId,
         Guid userId,
-        CancellationToken cancellationToken,
-        bool requireActiveEntitlement = true)
+        CancellationToken cancellationToken)
     {
         var userExists = await dbContext.Users.AnyAsync(
             user => user.Id == userId && user.IsActive,
@@ -207,15 +202,6 @@ public sealed class OrganizationApplicationsController(
             || User.IsInRole("Super Admin");
         if (isPlatformAdmin)
             return Forbid();
-
-        if (requireActiveEntitlement
-            && !(await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken)).IsPro)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new
-            {
-                message = "Organization access requires an active Pro subscription."
-            });
-        }
 
         var organizationExists = await dbContext.Organizations.AnyAsync(
             organization => organization.Id == organizationId && organization.IsActive,
