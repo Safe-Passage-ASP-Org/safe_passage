@@ -550,6 +550,11 @@ public sealed class OrganizationsController(
         if (accept)
         {
             var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
+            QueueOrganizationNotification(
+                userId,
+                userId,
+                "Organization Membership Added",
+                $"You joined {organization?.Name ?? "the organization"} as a {membership.Role}.");
             var joiningUser = await dbContext.Users.AsNoTracking()
                 .Where(user => user.Id == userId)
                 .Select(user => user.FullName ?? user.Username)

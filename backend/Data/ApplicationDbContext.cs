@@ -221,6 +221,24 @@ public sealed class ApplicationDbContext(
             return true;
         }
 
+        if (action.Contains("organization invitation received"))
+        {
+            category = "Organization";
+            title = "Organization invitation received";
+            message = activity.Resource;
+            href = "/organizations";
+            return true;
+        }
+
+        if (action.Contains("organization membership added"))
+        {
+            category = "Organization";
+            title = "Added to organization";
+            message = activity.Resource;
+            href = "/organizations";
+            return true;
+        }
+
         if (action.Contains("application access verification") && activity.Status == ActivityLogStatus.Denied)
         {
             title = "Application access blocked";
