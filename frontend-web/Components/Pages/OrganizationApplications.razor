@@ -1,0 +1,205 @@
+@page "/organization-applications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+
+<PageTitle>Organization Applications – Safe Passage</PageTitle>
+<div class="sp-page-header">
+    <h1 class="sp-page-title">Organization Applications</h1>
+    <p class="sp-page-subtitle">Connect published applications to an Organization. Its active members will receive access.</p>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <div class="organization-apps-error" role="alert">@Error</div>
+}
+@if (!string.IsNullOrWhiteSpace(Notice))
+{
+    <div class="organization-apps-notice" role="status">@Notice</div>
+}
+
+@if (LoadingOrganizations)
+{
+    <section class="sp-card"><p class="organization-apps-state" role="status">Loading Organizations…</p></section>
+}
+else if (Organizations.Count == 0)
+{
+    <section class="sp-card organization-apps-empty">
+        @if (HasOrganizations)
+        {
+            <p>You must be an Organization Owner or Manager to connect applications. Ask an Owner to update your role.</p>
+        }
+        else
+        {
+            <p>You need an Organization before connecting applications.</p>
+            <a href="/organizations/create">Create an Organization</a>
+        }
+    </section>
+}
+else
+{
+    <section class="sp-card organization-apps-panel">
+        <label for="organization-select">Organization</label>
+        <div class="organization-apps-select">
+            <select id="organization-select" @bind="SelectedOrganizationId">
+                @foreach (var organization in Organizations)
+                {
+                    <option value="@organization.Id">@organization.Name</option>
+                }
+            </select>
+            <button type="button" @onclick="LoadCatalogAsync" disabled="@LoadingCatalog">@(LoadingCatalog ? "Loading…" : "Load applications")</button>
+        </div>
+        <p class="organization-apps-help">Only an Organization Owner or Manager can connect an application. Connecting one grants access to the Organization’s active members.</p>
+    </section>
+
+    @if (LoadingCatalog)
+    {
+        <section class="sp-card"><p class="organization-apps-state" role="status">Loading application catalog…</p></section>
+    }
+    else if (Catalog.Count == 0)
+    {
+        <section class="sp-card"><p class="organization-apps-state">No applications are currently published in the catalog.</p></section>
+    }
+    else
+    {
+        <section class="sp-card organization-apps-list" aria-label="Published applications">
+            @foreach (var application in Catalog)
+            {
+                <article class="organization-app-row">
+                    <div class="organization-app-mark">@Mark(application.Name)</div>
+                    <div class="organization-app-copy">
+                        <h2>@application.Name</h2>
+                        <p>@(string.IsNullOrWhiteSpace(application.Description) ? "No description provided." : application.Description)</p>
+                        <small>@application.Category</small>
+                    </div>
+                    @if (application.IsAdded)
+                    {
+                        <span class="organization-app-status">Connected</span>
+                    }
+                    else
+                    {
+                        <button type="button" disabled="@Adding.Contains(application.Id)" @onclick="() => AddApplicationAsync(application)">
+                            @(Adding.Contains(application.Id) ? "Connecting…" : "Add to Organization")
+                        </button>
+                    }
+                </article>
+            }
+        </section>
+    }
+}
+
+<style>
+    .organization-apps-error,.organization-apps-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}
+    .organization-apps-error{background:#fcecea;color:#9d332b}.organization-apps-notice{background:#e5f5ed;color:#087f5b}
+    .organization-apps-panel{padding:18px;margin-bottom:16px}
+    .organization-apps-panel>label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}
+    .organization-apps-select{display:flex;gap:9px}
+    .organization-apps-select select{flex:1;min-width:0;border:1px solid #cbd5dc;border-radius:5px;padding:9px;font:inherit}
+    .organization-apps-select button,.organization-app-row button,.organization-apps-empty a{border:0;border-radius:5px;background:#087f75;color:#fff;padding:9px 12px;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
+    .organization-apps-select button:disabled,.organization-app-row button:disabled{opacity:.6;cursor:wait}
+    .organization-apps-help,.organization-apps-state,.organization-apps-empty p{margin:10px 0 0;color:#64748b;font-size:12px}
+    .organization-apps-list{padding:4px 18px}
+    .organization-app-row{display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid #edf0f2}
+    .organization-app-row:last-child{border-bottom:0}
+    .organization-app-mark{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:7px;background:#e5f2ed;color:#087f75;font-weight:800}
+    .organization-app-copy{flex:1;min-width:0}.organization-app-copy h2{margin:0 0 4px;font-size:14px}.organization-app-copy p{margin:0;color:#64748b;font-size:12px}.organization-app-copy small{color:#64748b;font-size:10px}
+    .organization-app-status{padding:6px 9px;border-radius:12px;background:#e5f5ed;color:#087f5b;font-size:10px;font-weight:700}
+    .organization-apps-empty{padding:20px}.organization-apps-empty p{margin:0 0 12px}
+    @@media(max-width:600px){.organization-apps-select{align-items:stretch;flex-direction:column}.organization-app-row{align-items:flex-start;flex-wrap:wrap}.organization-app-copy{flex-basis:calc(100% - 55px)}.organization-app-row button,.organization-app-status{margin-left:52px}}
+</style>
+
+@code {
+    [Microsoft.AspNetCore.Components.SupplyParameterFromQuery(Name = "organizationId")]
+    public Guid? RequestedOrganizationId { get; set; }
+
+    private List<OrganizationSummary> Organizations = [];
+    private List<OrganizationApplicationCatalogItem> Catalog = [];
+    private readonly HashSet<Guid> Adding = [];
+    private string SelectedOrganizationId = "";
+    private string Error = "";
+    private string Notice = "";
+    private bool HasOrganizations;
+    private bool LoadingOrganizations = true;
+    private bool LoadingCatalog = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var availableOrganizations = await Api.GetOrganizationsAsync();
+            HasOrganizations = availableOrganizations.Any(organization => organization.IsActive);
+            Organizations = availableOrganizations
+                .Where(organization => organization.IsActive
+                    && (Api.IsAdministrator
+                        || (organization.MembershipStatus == "Active"
+                            && (organization.MembershipRole is "Owner" or "Manager"))))
+                .ToList();
+            var selected = Organizations.FirstOrDefault(organization => organization.Id == RequestedOrganizationId)
+                ?? Organizations.FirstOrDefault();
+            SelectedOrganizationId = selected?.Id.ToString() ?? "";
+        }
+        catch (Exception exception)
+        {
+            Error = exception.Message;
+        }
+        finally
+        {
+            LoadingOrganizations = false;
+        }
+
+        if (!string.IsNullOrEmpty(SelectedOrganizationId))
+            await LoadCatalogAsync();
+        else
+            LoadingCatalog = false;
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        if (!Guid.TryParse(SelectedOrganizationId, out var organizationId))
+            return;
+
+        LoadingCatalog = true;
+        Error = "";
+        Notice = "";
+        try
+        {
+            Catalog = await Api.GetOrganizationApplicationCatalogAsync(organizationId);
+        }
+        catch (Exception exception)
+        {
+            Catalog = [];
+            Error = exception.Message;
+        }
+        finally
+        {
+            LoadingCatalog = false;
+        }
+    }
+
+    private async Task AddApplicationAsync(OrganizationApplicationCatalogItem application)
+    {
+        if (!Guid.TryParse(SelectedOrganizationId, out var organizationId) || !Adding.Add(application.Id))
+            return;
+
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.AddApplicationToOrganizationAsync(organizationId, application.Id);
+            Notice = $"{application.Name} is now connected to the Organization.";
+            await LoadCatalogAsync();
+        }
+        catch (Exception exception)
+        {
+            Error = exception.Message;
+        }
+        finally
+        {
+            Adding.Remove(application.Id);
+        }
+    }
+
+    private static string Mark(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+            .Select(part => char.ToUpperInvariant(part[0])));
+}

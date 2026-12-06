@@ -439,6 +439,40 @@ public sealed class AdminApiClient(HttpClient http)
             ?? throw new InvalidOperationException("The created organization response was empty.");
     }
 
+    public async Task<OrganizationSummary> CreateSelfServiceOrganizationAsync(
+        string name,
+        string? description,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync(
+            "api/organizations/self", new { name, description }, cancellationToken);
+        await EnsureOrganizationSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<OrganizationSummary>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The created organization response was empty.");
+    }
+
+    public async Task<List<OrganizationApplicationCatalogItem>> GetOrganizationApplicationCatalogAsync(
+        Guid organizationId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync(
+            $"api/organizations/{organizationId}/applications/catalog", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<List<OrganizationApplicationCatalogItem>>(
+                cancellationToken: cancellationToken)
+            ?? [];
+    }
+
+    public async Task AddApplicationToOrganizationAsync(
+        Guid organizationId,
+        Guid applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync(
+            $"api/organizations/{organizationId}/applications/{applicationId}", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<OrganizationSummary> UpdateOrganizationAsync(
         Guid organizationId,
         string name,
