@@ -48,20 +48,18 @@ In short, Vercel and the web/mobile clients provide user interfaces; Render runs
 4. If sign-in is waiting for approval, open Safe Passage on a different trusted mobile device and approve or deny the request. The phone starting the sign-in cannot approve its own request.
 5. Once sign-in completes, use the dashboard and tabs to view approvals, devices, activity, and settings.
 
-## 6. Add an Application with an Administrator Account
+## 6. Connect an Application to an Organization
 
-1. Sign in through **Admin Login** using the 6-digit OTP sent to the administrator's verified email.
-2. Open **Applications** in the administrator portal and select **Register application**.
-3. Enter the **Application Name**, **Login/Web URL**, and **Category**. Add a description or autofill username/password if needed, then select **Register application**.
-4. In the application's card, select **Manage access**.
-5. Select the users and/or groups that should receive access, then save the assignments.
-6. Those assignments determine which users see the application under **My Applications**. Adding an application by itself does not assign it to every account.
+1. Sign in with an active Pro account and open an Organization where you are an **Owner** or **Manager**.
+2. Open the Organization's **Applications** section and connect a published application from the catalog.
+3. Active Organization members will see the application under **Organization Applications**. Disconnecting it removes access for those members.
+4. Use **My Applications** to save personal website shortcuts. A shortcut is private to your account and does not grant Organization access.
 
 ## 7. Open the Demo Applications
 
-The project includes three fictional demo applications: **Company Finance**, **Team Workspace**, and **Learning Hub**. They are registered in Safe Passage's application catalog at API startup. Users can browse them, request access, and launch them after an administrator assigns access. Admins can manage assignments by selecting **Manage access** on an application's card.
+The project includes three fictional demo applications: **Company Finance**, **Team Workspace**, and **Learning Hub**. They are registered in Safe Passage's application catalog at API startup and appear in the Organization application catalog. An Organization Owner or Manager with an active Pro entitlement can connect them; active Organization members then see them under **Organization Applications**. Individual access requests and Safe Passage administrator assignments are not part of this workflow.
 
-Each demo uses the existing Safe Passage API login, mobile approval, and application-access verification flow. The app remains locked until sign-in and access checks succeed. This follows JumpCloud's app registration, assignment, and user-catalog experience; it does not add OIDC or SCIM to the demo-app sign-in flow. Each app uses its own browser tab title and icon.
+Each demo uses the existing Safe Passage API sign-in, mobile approval, and application-access verification flow. The app remains locked until the user has an active account, belongs to an active Organization connected to that app, and meets any enforced device security policy. Each app uses its own browser tab title and icon.
 
 ## 8. Add a Custom Site with a User Account
 

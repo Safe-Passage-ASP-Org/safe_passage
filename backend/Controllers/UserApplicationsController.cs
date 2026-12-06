@@ -18,14 +18,13 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
         if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
             return Unauthorized();
 
-        var groupIds = dbContext.UserGroups
-            .Where(membership => membership.UserId == userId)
-            .Select(membership => membership.GroupId);
         var applications = await dbContext.Applications
             .AsNoTracking()
-            .Where(application =>
-                application.UserAccess.Any(access => access.UserId == userId)
-                || application.GroupAccess.Any(access => groupIds.Contains(access.GroupId)))
+            .Where(application => application.OrganizationAccess.Any(access =>
+                access.Organization.IsActive
+                && access.Organization.Memberships.Any(membership =>
+                    membership.UserId == userId
+                    && membership.Status == OrganizationMembershipStatus.Active)))
             .OrderBy(application => application.Name)
             .Select(application => new AccessibleApplication(
                 application.Id,

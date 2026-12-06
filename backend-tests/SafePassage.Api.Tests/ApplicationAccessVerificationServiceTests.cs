@@ -9,7 +9,7 @@ namespace SafePassage.Api.Tests;
 public sealed class ApplicationAccessVerificationServiceTests
 {
     [Fact]
-    public async Task Verify_AllowsDirectAssignment_AndRecordsSuccess()
+    public async Task Verify_DeniesLegacyDirectAssignment()
     {
         await using var dbContext = CreateDbContext();
         var (user, application) = await SeedUserAndApplicationAsync(dbContext);
@@ -23,13 +23,13 @@ public sealed class ApplicationAccessVerificationServiceTests
         var result = await CreateService(dbContext).VerifyAsync(
             user.Id, null, application.Id, CancellationToken.None);
 
-        Assert.True(result.Allowed);
-        Assert.Equal("access_granted", result.Reason);
-        Assert.Equal(ActivityLogStatus.Success, (await dbContext.ActivityLogs.SingleAsync()).Status);
+        Assert.False(result.Allowed);
+        Assert.Equal("access_not_assigned", result.Reason);
+        Assert.Equal(ActivityLogStatus.Denied, (await dbContext.ActivityLogs.SingleAsync()).Status);
     }
 
     [Fact]
-    public async Task Verify_AllowsGroupAssignment()
+    public async Task Verify_DeniesLegacyGroupAssignment()
     {
         await using var dbContext = CreateDbContext();
         var (user, application) = await SeedUserAndApplicationAsync(dbContext);
@@ -46,25 +46,35 @@ public sealed class ApplicationAccessVerificationServiceTests
         var result = await CreateService(dbContext).VerifyAsync(
             user.Id, null, application.Id, CancellationToken.None);
 
-        Assert.True(result.Allowed);
+        Assert.False(result.Allowed);
+        Assert.Equal("access_not_assigned", result.Reason);
     }
 
     [Fact]
-    public async Task Verify_GroupMemberAccessIsRevokedWhenGroupAssignmentIsRemoved()
+    public async Task Verify_AllowsOrganizationAssignment_AndRevokesItWhenDisconnected()
     {
         await using var dbContext = CreateDbContext();
         var (user, application) = await SeedUserAndApplicationAsync(dbContext);
-        var group = new Group { Id = Guid.NewGuid(), Name = "Engineering" };
-        var membership = new UserGroup { UserId = user.Id, GroupId = group.Id };
-        var groupAccess = new ApplicationGroupAccess { ApplicationId = application.Id, GroupId = group.Id };
-        dbContext.Groups.Add(group);
-        dbContext.UserGroups.Add(membership);
-        dbContext.ApplicationGroupAccesses.Add(groupAccess);
+        var organization = new Organization { Id = Guid.NewGuid(), Name = "Example Org", IsActive = true };
+        dbContext.Organizations.Add(organization);
+        dbContext.OrganizationMemberships.Add(new OrganizationMembership
+        {
+            OrganizationId = organization.Id,
+            UserId = user.Id,
+            Role = OrganizationMembershipRole.Member,
+            Status = OrganizationMembershipStatus.Active
+        });
+        var organizationAccess = new ApplicationOrganizationAccess
+        {
+            ApplicationId = application.Id,
+            OrganizationId = organization.Id
+        };
+        dbContext.ApplicationOrganizationAccesses.Add(organizationAccess);
         await dbContext.SaveChangesAsync();
         var service = CreateService(dbContext);
 
         var allowed = await service.VerifyAsync(user.Id, null, application.Id, CancellationToken.None);
-        dbContext.ApplicationGroupAccesses.Remove(groupAccess);
+        dbContext.ApplicationOrganizationAccesses.Remove(organizationAccess);
         await dbContext.SaveChangesAsync();
         var denied = await service.VerifyAsync(user.Id, null, application.Id, CancellationToken.None);
 
@@ -92,11 +102,7 @@ public sealed class ApplicationAccessVerificationServiceTests
     {
         await using var dbContext = CreateDbContext();
         var (user, application) = await SeedUserAndApplicationAsync(dbContext);
-        dbContext.ApplicationUserAccesses.Add(new ApplicationUserAccess
-        {
-            UserId = user.Id,
-            ApplicationId = application.Id
-        });
+        await AddOrganizationAssignmentAsync(dbContext, user.Id, application.Id);
         dbContext.SecurityPolicies.Add(new SecurityPolicy
         {
             Id = Guid.NewGuid(),
@@ -133,11 +139,7 @@ public sealed class ApplicationAccessVerificationServiceTests
     {
         await using var dbContext = CreateDbContext();
         var (user, application) = await SeedUserAndApplicationAsync(dbContext);
-        dbContext.ApplicationUserAccesses.Add(new ApplicationUserAccess
-        {
-            UserId = user.Id,
-            ApplicationId = application.Id
-        });
+        await AddOrganizationAssignmentAsync(dbContext, user.Id, application.Id);
         dbContext.SecurityPolicies.Add(new SecurityPolicy
         {
             Id = Guid.NewGuid(),
@@ -185,6 +187,28 @@ public sealed class ApplicationAccessVerificationServiceTests
 
     private static ApplicationAccessVerificationService CreateService(ApplicationDbContext dbContext) =>
         new(dbContext, new SecurityPolicyEvaluator(dbContext));
+
+    private static async Task AddOrganizationAssignmentAsync(
+        ApplicationDbContext dbContext,
+        Guid userId,
+        Guid applicationId)
+    {
+        var organization = new Organization { Id = Guid.NewGuid(), Name = "Example Org", IsActive = true };
+        dbContext.Organizations.Add(organization);
+        dbContext.OrganizationMemberships.Add(new OrganizationMembership
+        {
+            OrganizationId = organization.Id,
+            UserId = userId,
+            Role = OrganizationMembershipRole.Member,
+            Status = OrganizationMembershipStatus.Active
+        });
+        dbContext.ApplicationOrganizationAccesses.Add(new ApplicationOrganizationAccess
+        {
+            ApplicationId = applicationId,
+            OrganizationId = organization.Id
+        });
+        await dbContext.SaveChangesAsync();
+    }
 
     private static async Task<(User User, Application Application)> SeedUserAndApplicationAsync(
         ApplicationDbContext dbContext)
