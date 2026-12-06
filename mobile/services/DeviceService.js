@@ -52,6 +52,11 @@ export async function collectDeviceTelemetry() {
   };
 }
 
+export async function getCurrentDeviceId() {
+  const telemetry = await collectDeviceTelemetry();
+  return telemetry.deviceId;
+}
+
 export async function collectDevicePosture() {
   if (Platform.OS === 'web') {
     return {

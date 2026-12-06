@@ -711,7 +711,7 @@ public sealed class AuthFlowService(
         string? deviceId,
         CancellationToken cancellationToken)
     {
-        if (cache is null)
+        if (cache is null || string.IsNullOrWhiteSpace(deviceId))
             return [];
 
         var now = DateTimeOffset.UtcNow;
@@ -724,14 +724,12 @@ public sealed class AuthFlowService(
                 && session.User.Role.ToUpper() != "ADMIN"
                 && session.User.Role.ToUpper() != "ADMINISTRATOR"
                 && session.User.Role.ToUpper() != "SUPER ADMIN"
+                && session.Device.DeviceId == deviceId
                 && session.Device.Status == DeviceStatus.Active
                 && session.Device.TrustStatus == DeviceTrustStatus.Trusted)
             .ToListAsync(cancellationToken);
 
-        var ordered = sessions
-            .OrderByDescending(s => !string.IsNullOrWhiteSpace(deviceId) && string.Equals(s.Device.DeviceId, deviceId, StringComparison.Ordinal))
-            .ThenByDescending(s => s.CreatedAt)
-            .ToList();
+        var ordered = sessions.OrderByDescending(s => s.CreatedAt).ToList();
 
         var results = new List<PendingMfaChallengeResponse>();
         foreach (var session in ordered)

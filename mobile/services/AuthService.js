@@ -41,7 +41,9 @@ export async function login(username, password, deviceId) {
     if (accountId) await bindSigningKeyToAccount(username, accountId);
     await saveAccessToken(accessToken);
   }
-  await storeApprovalDeviceId(data.approvalDeviceId ?? deviceId);
+  // ApprovalDeviceId identifies the other trusted phone selected for this
+  // sign-in challenge. Keep this app's own device ID for future approvals.
+  await storeApprovalDeviceId(deviceId);
 
   return data;
 }

@@ -10,7 +10,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { fetchPendingMfaRequests, getMfaStatus, getToken, saveAccessToken } from '../services/AuthService';
-import { getApprovalDeviceId, storeApprovalDeviceId } from '../services/DeviceSigningService';
+import { storeApprovalDeviceId } from '../services/DeviceSigningService';
+import { getCurrentDeviceId } from '../services/DeviceService';
 import { deriveSecurityStatus, fetchDashboardData } from '../services/DashboardService';
 import { startMfaRealtime } from '../services/RealtimeService';
 
@@ -33,7 +34,9 @@ export default function DashboardScreen({ navigation, route }) {
 
   const loadDashboard = useCallback(async (isActive = () => true) => {
     try {
-      const deviceId = approvalDeviceId ?? await getApprovalDeviceId();
+      const currentDeviceId = await getCurrentDeviceId();
+      await storeApprovalDeviceId(currentDeviceId);
+      const deviceId = approvalDeviceId ?? currentDeviceId;
       if (sessionToken && !(await getToken())) {
         if (isActive()) {
           setRecentActivity([]);
@@ -56,7 +59,7 @@ export default function DashboardScreen({ navigation, route }) {
         setActivityError(data.activityError);
       }
 
-      const pending = await fetchPendingMfaRequests(deviceId);
+      const pending = await fetchPendingMfaRequests(currentDeviceId);
       if (isActive() && pending.length > 0) {
         const next = pending[0];
         const navState = navigation.getState?.();
@@ -125,7 +128,6 @@ export default function DashboardScreen({ navigation, route }) {
           if (status === 'approved') {
             await saveAccessToken(result.accessToken);
             const approvedDeviceId = result.deviceId ?? approvalDeviceId;
-            await storeApprovalDeviceId(approvedDeviceId);
             await startMfaRealtime();
             if (!active) return;
             navigation.setParams({ sessionToken: null, approvalDeviceId: approvedDeviceId });
