@@ -62,6 +62,17 @@ public sealed class AuthorizationController(
                     && db.OrganizationMemberships.Any(membership => membership.OrganizationId == organization.Id
                         && membership.UserId == user.Id
                         && membership.Status == OrganizationMembershipStatus.Active)), cancellationToken);
+        if (!assigned && user is not null && app is not null)
+        {
+            var sharedShortcutUrls = await db.OrganizationApplicationShortcutAccesses.AsNoTracking()
+                .Where(access => access.Organization.IsActive
+                    && access.Organization.Memberships.Any(membership =>
+                        membership.UserId == user.Id
+                        && membership.Status == OrganizationMembershipStatus.Active))
+                .Select(access => access.Shortcut.LaunchUrl)
+                .ToListAsync(cancellationToken);
+            assigned = sharedShortcutUrls.Any(shortcutUrl => IsSameApplicationUrl(shortcutUrl, app.LaunchUrl));
+        }
         if (!assigned) return Forbid("oidc");
 
         var policy = await policyEvaluator.EvaluateAsync(cancellationToken);
@@ -128,6 +139,18 @@ public sealed class AuthorizationController(
                 claim.SetDestinations(OpenIddictConstants.Destinations.AccessToken);
         }
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    private static bool IsSameApplicationUrl(string shortcutUrl, string applicationUrl)
+    {
+        if (!Uri.TryCreate(shortcutUrl, UriKind.Absolute, out var shortcutUri)
+            || !Uri.TryCreate(applicationUrl, UriKind.Absolute, out var applicationUri))
+            return false;
+
+        return string.Equals(shortcutUri.Scheme, applicationUri.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(shortcutUri.Host, applicationUri.Host, StringComparison.OrdinalIgnoreCase)
+            && shortcutUri.Port == applicationUri.Port
+            && string.Equals(shortcutUri.AbsolutePath.TrimEnd('/'), applicationUri.AbsolutePath.TrimEnd('/'), StringComparison.Ordinal);
     }
 
     // The web login submits its already-validated Safe Passage bearer token here after login/MFA.

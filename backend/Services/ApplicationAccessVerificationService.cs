@@ -38,9 +38,11 @@ public sealed class ApplicationAccessVerificationService(
         if (user is null || !user.IsActive)
             return await DenyAsync(applicationId, user is null ? null : user.Id, "account_inactive", cancellationToken);
 
-        var applicationExists = await dbContext.Applications
-            .AnyAsync(application => application.Id == applicationId, cancellationToken);
-        if (!applicationExists)
+        var applicationLaunchUrl = await dbContext.Applications.AsNoTracking()
+            .Where(application => application.Id == applicationId)
+            .Select(application => application.LaunchUrl)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (applicationLaunchUrl is null)
             return await DenyAsync(applicationId, userId, "application_not_found", cancellationToken);
 
         var hasOrganizationAssignment = await dbContext.ApplicationOrganizationAccesses
@@ -53,7 +55,21 @@ public sealed class ApplicationAccessVerificationService(
                         && membership.Status == OrganizationMembershipStatus.Active)),
                 cancellationToken);
 
+        var hasSharedShortcutAssignment = false;
         if (!hasOrganizationAssignment)
+        {
+            var sharedShortcutUrls = await dbContext.OrganizationApplicationShortcutAccesses.AsNoTracking()
+                .Where(access => access.Organization.IsActive
+                    && access.Organization.Memberships.Any(membership =>
+                        membership.UserId == userId
+                        && membership.Status == OrganizationMembershipStatus.Active))
+                .Select(access => access.Shortcut.LaunchUrl)
+                .ToListAsync(cancellationToken);
+            hasSharedShortcutAssignment = sharedShortcutUrls.Any(shortcutUrl =>
+                IsSameApplicationUrl(shortcutUrl, applicationLaunchUrl));
+        }
+
+        if (!hasOrganizationAssignment && !hasSharedShortcutAssignment)
             return await DenyAsync(applicationId, userId, "access_not_assigned", cancellationToken);
 
         var policy = await policyEvaluator.EvaluateAsync(cancellationToken);
@@ -95,6 +111,18 @@ public sealed class ApplicationAccessVerificationService(
         dbContext.ActivityLogs.Add(CreateActivity(userId, applicationId, ActivityLogStatus.Success));
         await dbContext.SaveChangesAsync(cancellationToken);
         return new(true, "access_granted", applicationId, policy.RequiresTrustedDevice, DateTimeOffset.UtcNow);
+    }
+
+    private static bool IsSameApplicationUrl(string shortcutUrl, string applicationUrl)
+    {
+        if (!Uri.TryCreate(shortcutUrl, UriKind.Absolute, out var shortcutUri)
+            || !Uri.TryCreate(applicationUrl, UriKind.Absolute, out var applicationUri))
+            return false;
+
+        return string.Equals(shortcutUri.Scheme, applicationUri.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(shortcutUri.Host, applicationUri.Host, StringComparison.OrdinalIgnoreCase)
+            && shortcutUri.Port == applicationUri.Port
+            && string.Equals(shortcutUri.AbsolutePath.TrimEnd('/'), applicationUri.AbsolutePath.TrimEnd('/'), StringComparison.Ordinal);
     }
 
     private async Task<ApplicationAccessVerificationResult> DenyAsync(
