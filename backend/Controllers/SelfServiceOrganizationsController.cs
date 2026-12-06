@@ -29,6 +29,8 @@ public sealed class SelfServiceOrganizationsController(
             cancellationToken);
         if (user is null)
             return Unauthorized();
+        if (IsPlatformAdminRole(user.Role))
+            return Forbid();
 
         if (!await subscriptionService.HasActiveEntitlementAsync(userId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new
@@ -76,6 +78,11 @@ public sealed class SelfServiceOrganizationsController(
                 OrganizationMembershipRole.Owner.ToString(),
                 OrganizationMembershipStatus.Active.ToString()));
     }
+
+    private static bool IsPlatformAdminRole(string? role) =>
+        string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
 
     public sealed record CreateOrganizationRequest(string? Name, string? Description);
 

@@ -114,7 +114,7 @@ public sealed class OrganizationsControllerTests
     }
 
     [Fact]
-    public async Task CreateRequiresPlatformAdminAndCreatesAnActiveOwnerMembership()
+    public async Task PlatformAdminCreateEndpointIsForbidden()
     {
         await using var database = await CreateDatabaseAsync();
         var admin = NewUser("admin", "Admin");
@@ -122,43 +122,40 @@ public sealed class OrganizationsControllerTests
         database.Users.AddRange(admin, owner);
         await database.SaveChangesAsync();
 
-        var denied = await CreateController(database, owner.Id).Create(
-            new OrganizationsController.CreateOrganizationRequest("Company", null, owner.Id),
-            CancellationToken.None);
-        var created = await CreateController(database, admin.Id, "Admin").Create(
+        var result = CreateController(database, admin.Id, "Admin").Create(
             new OrganizationsController.CreateOrganizationRequest(" Company ", "  Description  ", owner.Id),
             CancellationToken.None);
 
-        Assert.IsType<ForbidResult>(denied.Result);
-        var response = Assert.IsType<CreatedAtActionResult>(created.Result);
-        var organization = Assert.IsType<OrganizationsController.OrganizationSummary>(response.Value);
-        Assert.Equal("Company", organization.Name);
-        Assert.Equal("Description", organization.Description);
-        var ownerMembership = await database.OrganizationMemberships.SingleAsync();
-        Assert.Equal(owner.Id, ownerMembership.UserId);
-        Assert.Equal(OrganizationMembershipRole.Owner, ownerMembership.Role);
-        Assert.Equal(OrganizationMembershipStatus.Active, ownerMembership.Status);
-        Assert.NotNull(ownerMembership.JoinedAt);
+        Assert.IsType<ForbidResult>(result.Result);
+        Assert.Empty(await database.Organizations.ToListAsync());
     }
 
-    [Theory]
-    [InlineData(" ", "Organization name is required.")]
-    [InlineData("This organization name is deliberately longer than the allowed one hundred and twenty characters so validation rejects it before saving any data.", "Organization name must be 120 characters or fewer.")]
-    public async Task CreateRejectsInvalidNames(string name, string expectedMessage)
+    [Fact]
+    public async Task Deactivate_RequiresOrganizationOwnerAndRejectsPlatformAdmin()
     {
         await using var database = await CreateDatabaseAsync();
         var admin = NewUser("admin", "Admin");
         var owner = NewUser("owner");
-        database.Users.AddRange(admin, owner);
+        var member = NewUser("member");
+        var organization = NewOrganization("Owner organization");
+        database.Users.AddRange(admin, owner, member);
+        database.Organizations.Add(organization);
+        database.OrganizationMemberships.Add(Membership(
+            organization, owner, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active));
+        database.OrganizationMemberships.Add(Membership(
+            organization, member, OrganizationMembershipRole.Member, OrganizationMembershipStatus.Active));
         await database.SaveChangesAsync();
 
-        var result = await CreateController(database, admin.Id, "Admin").Create(
-            new OrganizationsController.CreateOrganizationRequest(name, null, owner.Id),
+        var adminResult = await CreateController(database, admin.Id, "Admin").Deactivate(
+            organization.Id,
+            CancellationToken.None);
+        var memberResult = await CreateController(database, member.Id).Deactivate(
+            organization.Id,
             CancellationToken.None);
 
-        var error = Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(expectedMessage, error.Value!.GetType().GetProperty("message")!.GetValue(error.Value));
-        Assert.Empty(await database.Organizations.ToListAsync());
+        Assert.IsType<ForbidResult>(adminResult);
+        Assert.IsType<ForbidResult>(memberResult);
+        Assert.True((await database.Organizations.SingleAsync()).IsActive);
     }
 
     [Fact]

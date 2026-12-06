@@ -45,6 +45,12 @@
     private string Error = "";
     private bool Saving;
 
+    protected override void OnInitialized()
+    {
+        if (Api.IsAdministrator)
+            Navigation.NavigateTo("/organizations");
+    }
+
     private async Task CreateAsync()
     {
         if (Saving)

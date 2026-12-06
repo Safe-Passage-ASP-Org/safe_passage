@@ -33,7 +33,10 @@ else if (Organization is not null)
         {
             <div class="org-detail-actions">
                 <button type="button" class="org-detail-secondary" @onclick="OpenEdit">Edit details</button>
-                <button type="button" class="org-detail-danger" @onclick="() => ConfirmArchive = !ConfirmArchive" disabled="@Busy">Deactivate</button>
+                @if (IsOwner)
+                {
+                    <button type="button" class="org-detail-danger" @onclick="() => ConfirmArchive = !ConfirmArchive" disabled="@Busy">Deactivate</button>
+                }
             </div>
         }
     </div>
@@ -408,7 +411,7 @@ else if (Organization is not null)
 
     private async Task DeactivateAsync()
     {
-        if (Organization is null || Busy || !CanEdit) return;
+        if (Organization is null || Busy || !IsOwner) return;
         Busy = true;
         Error = "";
         try

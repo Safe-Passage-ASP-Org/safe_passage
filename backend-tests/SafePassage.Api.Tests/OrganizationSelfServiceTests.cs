@@ -57,6 +57,29 @@ public sealed class OrganizationSelfServiceTests
     }
 
     [Fact]
+    public async Task Create_RejectsPlatformAdministrators()
+    {
+        await using var dbContext = CreateDbContext();
+        var admin = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "admin",
+            Email = "admin@example.com",
+            Role = "Admin"
+        };
+        dbContext.Users.Add(admin);
+        await dbContext.SaveChangesAsync();
+
+        var controller = CreateController(dbContext, CreateSubscriptionService(true), admin.Id);
+        var response = await controller.Create(
+            new SelfServiceOrganizationsController.CreateOrganizationRequest("Acme", null),
+            CancellationToken.None);
+
+        Assert.IsType<ForbidResult>(response.Result);
+        Assert.Empty(dbContext.Organizations);
+    }
+
+    [Fact]
     public async Task AddApplication_RequiresOwnerOrManagerMembership()
     {
         await using var dbContext = CreateDbContext();

@@ -239,69 +239,11 @@ public sealed class OrganizationsController(
 
     [HttpPost]
     [Authorize(Roles = AdminRoles)]
-    public async Task<ActionResult<OrganizationSummary>> Create(
+    public ActionResult<OrganizationSummary> Create(
         [FromBody] CreateOrganizationRequest request,
         CancellationToken cancellationToken)
     {
-        if (!TryGetUserId(out var adminId))
-            return Unauthorized();
-        if (!IsPlatformAdmin())
-            return Forbid();
-        if (!TryValidateOrganization(request.Name, request.Description, out var validationError))
-            return BadRequest(new { message = validationError });
-        if (request.OwnerUserId == Guid.Empty)
-            return BadRequest(new { message = "Choose an active user to own the organization." });
-
-        var initialOwner = await dbContext.Users.AsNoTracking()
-            .SingleOrDefaultAsync(user => user.Id == request.OwnerUserId && user.IsActive, cancellationToken);
-        if (initialOwner is null)
-            return BadRequest(new { message = "The selected organization owner does not exist or is inactive." });
-        if (!await HasOrganizationEntitlementAsync(initialOwner.Id, cancellationToken))
-            return ProRequired("The initial owner must have an active Pro subscription.");
-
-        var now = DateTimeOffset.UtcNow;
-        var name = request.Name!.Trim();
-        var organization = new Organization
-        {
-            Id = Guid.NewGuid(),
-            Name = name,
-            Description = NormalizeDescription(request.Description),
-            CreatedAt = now,
-            IsActive = true
-        };
-        organization.Memberships.Add(new OrganizationMembership
-        {
-            OrganizationId = organization.Id,
-            UserId = initialOwner.Id,
-            Role = OrganizationMembershipRole.Owner,
-            Status = OrganizationMembershipStatus.Active,
-            CreatedAt = now,
-            JoinedAt = now
-        });
-
-        dbContext.Organizations.Add(organization);
-        dbContext.ActivityLogs.Add(new ActivityLog
-        {
-            Id = Guid.NewGuid(),
-            Timestamp = now,
-            UserId = adminId,
-            TargetUserId = initialOwner.Id,
-            Action = "Organization Owner Assigned",
-            Resource = organization.Name,
-            Status = ActivityLogStatus.Success
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        var response = new OrganizationSummary(
-            organization.Id,
-            organization.Name,
-            organization.Description,
-            organization.CreatedAt,
-            organization.IsActive,
-            1,
-            initialOwner.Id == adminId ? OrganizationMembershipRole.Owner.ToString() : null,
-            initialOwner.Id == adminId ? OrganizationMembershipStatus.Active.ToString() : null);
-        return CreatedAtAction(nameof(GetById), new { organizationId = organization.Id }, response);
+        return Forbid();
     }
 
     [HttpPut("{organizationId:guid}")]
@@ -570,7 +512,8 @@ public sealed class OrganizationsController(
         var organization = await GetActiveOrganizationAsync(organizationId, cancellationToken);
         if (organization is null)
             return NotFound();
-        if (!await IsAdminOrOwnerAsync(organizationId, userId, cancellationToken))
+        if (IsPlatformAdmin()
+            || (await FindActiveMembershipAsync(organizationId, userId, cancellationToken))?.Role != OrganizationMembershipRole.Owner)
             return Forbid();
 
         await NotifyActiveOrganizationMembersAsync(
