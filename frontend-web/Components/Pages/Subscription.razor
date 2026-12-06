@@ -173,11 +173,11 @@ else
             <div class="sub-tier-card @(Current?.HasActiveEntitlement != true ? "sub-tier-current" : "")">
                 <div class="sub-tier-head"><span class="sub-tier-name">Free</span><span class="sub-tier-badge">Starter</span></div>
                 <div class="sub-tier-price">PHP 0 <span>/ month</span></div>
-                <p class="sub-tier-desc">Core account protection and a personal credential vault.</p>
+                <p class="sub-tier-desc">Core account protection and personal application shortcuts.</p>
                 <ul class="sub-tier-list">
                     <li>Mobile MFA sign-in approvals</li>
                     <li>Up to 2 trusted devices</li>
-                    <li>Up to 5 saved websites with secure credential storage</li>
+                    <li>Personal application shortcuts</li>
                     <li>7-day sign-in activity history</li>
                 </ul>
                 <div class="sub-tier-foot"><span class="sub-tier-note">@(Current?.HasActiveEntitlement != true ? "Active on your account" : "Included base tier")</span></div>
@@ -185,11 +185,10 @@ else
             <div class="sub-tier-card sub-tier-featured @(Current?.HasActiveEntitlement == true ? "sub-tier-current" : "")">
                 <div class="sub-tier-head"><span class="sub-tier-name">Pro</span><span class="sub-tier-badge sub-tier-badge-pro">Monthly or annual</span></div>
                 <div class="sub-tier-price">PHP 299 <span>/ month</span></div>
-                <p class="sub-tier-desc">Use the Safe Passage browser extension with more room for trusted devices and saved logins, plus authenticator support.</p>
+                <p class="sub-tier-desc">Save website credentials and use the Safe Passage browser extension after trusted-device approval.</p>
                 <ul class="sub-tier-list">
-                    <li>Unlimited trusted devices and saved websites</li>
+                    <li>Unlimited trusted devices and saved website credentials</li>
                     <li>Browser extension autofill after trusted-device approval</li>
-                    <li>Authenticator secret storage and generated codes in the extension</li>
                     <li>90-day sign-in activity history</li>
                     <li>Create and manage organizations, connect customer applications, and manage members</li>
                     <li>All Free features</li>

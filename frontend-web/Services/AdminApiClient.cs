@@ -1010,7 +1010,7 @@ public sealed class AdminApiClient(HttpClient http)
 
     public async Task<SubscriptionEntitlementsDto> GetMySubscriptionEntitlementsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<SubscriptionEntitlementsDto>("api/subscriptions/entitlements", cancellationToken)
-        ?? new SubscriptionEntitlementsDto("free", false, 2, 5, 7, false);
+        ?? new SubscriptionEntitlementsDto("free", false, 2, 0, 7, false);
 
     public async Task<CreateCheckoutDto> CreateSubscriptionCheckoutAsync(string planCode, CancellationToken cancellationToken = default)
     {

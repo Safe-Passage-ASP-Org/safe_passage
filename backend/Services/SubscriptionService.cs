@@ -147,7 +147,7 @@ public sealed class SubscriptionService(
             isPro ? subscription.PlanCode! : "free",
             isPro,
             isPro ? null : 2,
-            isPro ? null : 5,
+            isPro ? null : 0,
             isPro ? 90 : 7,
             isPro);
     }

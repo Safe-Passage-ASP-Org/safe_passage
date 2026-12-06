@@ -24,7 +24,7 @@ public sealed class ActivityController(ApplicationDbContext dbContext, ISubscrip
             return Unauthorized();
 
         var entitlements = subscriptionService is null
-            ? new SubscriptionEntitlementsResponse("free", false, 2, 5, 7, false)
+            ? new SubscriptionEntitlementsResponse("free", false, 2, 0, 7, false)
             : await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
         var cutoff = DateTimeOffset.UtcNow.AddDays(-entitlements.ActivityHistoryDays);
         var resultLimit = entitlements.IsPro ? 250 : 25;

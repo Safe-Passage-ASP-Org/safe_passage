@@ -67,7 +67,7 @@
     </div>
 }
 
-<div class="sp-page-header catalog-header"><h2 class="sp-page-title">Your saved websites</h2><p class="sp-page-subtitle">Websites you added in the Credential Vault or browser extension, synced to your account.</p></div>
+<div class="sp-page-header catalog-header"><h2 class="sp-page-title">Your saved websites</h2><p class="sp-page-subtitle">Websites saved in your credential vault and synced to your account.</p></div>
 <section class="sp-card my-apps-card">
     @if (Loading)
     {
@@ -75,7 +75,7 @@
     }
     else if (SavedSites.Count == 0)
     {
-        <p class="my-apps-state">No saved websites yet. Add a website in the Credential Vault or browser extension.</p>
+        <p class="my-apps-state">@(IsPro ? "No saved websites yet. Add one in the Credential Vault or browser extension." : "Website credential storage is a Pro feature. Upgrade to save website logins.")</p>
     }
     else
     {
@@ -86,10 +86,11 @@
                 else { <span class="my-apps-mark">@Mark(site.Name)</span> }
                 <div><h2>@site.Name</h2><p>@site.LoginUrl</p></div>
                 <span class="catalog-status @(site.VerificationStatus == "Verified" ? "available" : site.VerificationStatus == "Rejected" ? "denied" : "pending")">@site.VerificationStatus</span>
+                @if (site.LockedByPlan) { <span class="catalog-status denied">Pro required</span> }
                 <a class="my-apps-launch" href="@site.LoginUrl" target="_blank" rel="noopener noreferrer" aria-label="Open @site.Name">Open <span aria-hidden="true">↗</span></a>
             </article>
         }
-        <p class="my-apps-note">Saved websites appear here for your convenience. The extension still asks for trusted mobile approval before using saved credentials.</p>
+        <p class="my-apps-note">@(IsPro ? "The extension requires trusted mobile approval before using saved credentials." : "These saved websites are read-only on Free. Upgrade to Pro to use their credentials with the extension; you can remove them in Credential Vault.")</p>
     }
 </section>
 

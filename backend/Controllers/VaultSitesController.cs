@@ -23,7 +23,7 @@ public sealed class VaultSitesController(
     {
         if (!TryGetUserId(out var userId) || !await IsActiveUserAsync(userId, cancellationToken)) return Unauthorized();
         var entitlements = subscriptionService is null
-            ? new SubscriptionEntitlementsResponse("free", false, 2, 5, 7, false)
+            ? new SubscriptionEntitlementsResponse("free", false, 2, 0, 7, false)
             : await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
         var savedSites = await dbContext.VaultSites.AsNoTracking()
             .Where(site => site.UserId == userId)
@@ -41,10 +41,13 @@ public sealed class VaultSitesController(
     {
         if (!TryGetUserId(out var userId) || !await IsActiveUserAsync(userId, cancellationToken)) return Unauthorized();
         var entitlements = await GetEntitlementsAsync(userId, cancellationToken);
+        if (!entitlements.IsPro)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
+                detail: "Saving website credentials is a Pro feature. Upgrade to Pro to add websites and use extension autofill.");
         var existingSiteCount = await dbContext.VaultSites.CountAsync(site => site.UserId == userId, cancellationToken);
         if (entitlements.MaxSavedSites is { } siteLimit && existingSiteCount >= siteLimit)
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
-                detail: $"The Free plan allows up to {siteLimit} saved websites. Remove one or upgrade to Pro to add more.");
+                detail: "Your plan has reached its saved website limit. Upgrade to Pro to add more.");
         if (!entitlements.CanGenerateTotpCodes && !string.IsNullOrWhiteSpace(request.TotpSecret))
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
                 detail: "Saving and generating authenticator codes is a Pro feature. You can still save the site's username and password on Free.");
@@ -74,6 +77,9 @@ public sealed class VaultSitesController(
     {
         if (!TryGetUserId(out var userId) || !await IsActiveUserAsync(userId, cancellationToken)) return Unauthorized();
         var entitlements = await GetEntitlementsAsync(userId, cancellationToken);
+        if (!entitlements.IsPro)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
+                detail: "Editing saved website credentials is a Pro feature. Upgrade to Pro to manage website credentials.");
         if (!entitlements.CanGenerateTotpCodes && !request.ClearTotpSecret && !string.IsNullOrWhiteSpace(request.TotpSecret))
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Pro plan required",
                 detail: "Saving authenticator secrets is a Pro feature. Upgrade to Pro to add or change this secret.");
@@ -179,7 +185,7 @@ public sealed class VaultSitesController(
 
     private Task<SubscriptionEntitlementsResponse> GetEntitlementsAsync(Guid userId, CancellationToken cancellationToken) =>
         subscriptionService is null
-            ? Task.FromResult(new SubscriptionEntitlementsResponse("free", false, 2, 5, 7, false))
+            ? Task.FromResult(new SubscriptionEntitlementsResponse("free", false, 2, 0, 7, false))
             : subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
 
     private static VaultSiteSummary ToSummary(VaultSite site, bool lockedByPlan = false, bool canGenerateTotpCodes = false) => new(site.Id, site.Name, site.LoginUrl, site.Origin,
