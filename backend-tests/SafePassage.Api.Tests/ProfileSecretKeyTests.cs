@@ -145,8 +145,15 @@ public sealed class ProfileSecretKeyTests
                 DbContext,
                 cache,
                 new NoopEmailSender(),
-                new ConfigurationBuilder().Build(),
-                NullLogger<ProfileController>.Instance)
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ApplicationCredentials:EncryptionKey"] = "test-encryption-key"
+                }).Build(),
+                NullLogger<ProfileController>.Instance,
+                new ApplicationCredentialProtector(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ApplicationCredentials:EncryptionKey"] = "test-encryption-key"
+                }).Build()))
             {
                 ControllerContext = new ControllerContext
                 {

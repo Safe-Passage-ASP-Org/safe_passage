@@ -825,6 +825,7 @@ using (var scope = app.Services.CreateScope())
                     ON "UserApplicationShortcuts" ("UserId", "CreatedAt");
                 ALTER TABLE "Users"
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyHash" character varying(64) NULL,
+                    ADD COLUMN IF NOT EXISTS "AccountSecretKeyEncrypted" character varying(256) NULL,
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyPrefix" character varying(24) NULL,
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyCreatedAt" timestamp with time zone NULL;
                 """;

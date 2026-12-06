@@ -10,6 +10,7 @@ public sealed class User
     public string? FullName { get; set; }
     public string? ProfileImageData { get; set; }
     public string? AccountSecretKeyHash { get; set; }
+    public string? AccountSecretKeyEncrypted { get; set; }
     public string? AccountSecretKeyPrefix { get; set; }
     public DateTimeOffset? AccountSecretKeyCreatedAt { get; set; }
     public string? PhoneNumber { get; set; }

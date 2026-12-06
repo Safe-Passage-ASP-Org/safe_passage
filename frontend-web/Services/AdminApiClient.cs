@@ -801,6 +801,14 @@ public sealed class AdminApiClient(HttpClient http)
             ?? throw new InvalidOperationException("The API returned an empty secret key response.");
     }
 
+    public async Task<AccountSecretKeyViewResult> ViewAccountSecretKeyAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync("api/profile/secret-key", cancellationToken);
+        if (!response.IsSuccessStatusCode) await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<AccountSecretKeyViewResult>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The API returned an empty secret key response.");
+    }
+
     public async Task<UserProfile> RevokeAccountSecretKeyAsync(CancellationToken cancellationToken = default)
     {
         using var response = await http.DeleteAsync("api/profile/secret-key", cancellationToken);
@@ -1139,6 +1147,7 @@ public sealed class AdminApiClient(HttpClient http)
 public sealed record LoginResult(bool MfaRequired, string? SessionToken, string Message);
 public sealed record ApplicationAccessDecision(bool Allowed, string Reason, Guid ApplicationId, bool RequiresTrustedDevice, DateTimeOffset EvaluatedAt);
 public sealed record AccountSecretKeyResult(string SecretKey, string Prefix, DateTimeOffset CreatedAt);
+public sealed record AccountSecretKeyViewResult(string SecretKey);
 public sealed record UserProfile(
     string Name,
     string Username,

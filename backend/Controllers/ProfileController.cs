@@ -21,7 +21,8 @@ public sealed class ProfileController(
     IMemoryCache cache,
     IActivationEmailSender emailSender,
     IConfiguration configuration,
-    ILogger<ProfileController> logger) : ControllerBase
+    ILogger<ProfileController> logger,
+    ApplicationCredentialProtector credentialProtector) : ControllerBase
 {
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(10);
     private const int MaxProfileImageBytes = 1024 * 1024;
@@ -101,6 +102,7 @@ public sealed class ProfileController(
         var now = DateTimeOffset.UtcNow;
 
         user.AccountSecretKeyHash = Hash(rawSecretKey);
+        user.AccountSecretKeyEncrypted = credentialProtector.Protect(rawSecretKey);
         user.AccountSecretKeyPrefix = rawSecretKey[..12];
         user.AccountSecretKeyCreatedAt = now;
 
@@ -118,6 +120,21 @@ public sealed class ProfileController(
         return Ok(new AccountSecretKeyResponse(rawSecretKey, user.AccountSecretKeyPrefix, now));
     }
 
+    [HttpGet("secret-key")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<AccountSecretKeyViewResponse>> ViewSecretKey(CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null) return Unauthorized();
+        if (IsAdministratorRole(user.Role)) return Forbid();
+        if (string.IsNullOrWhiteSpace(user.AccountSecretKeyHash)) return NotFound();
+        if (string.IsNullOrWhiteSpace(user.AccountSecretKeyEncrypted))
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Key cannot be viewed",
+                detail: "This key was created before secure viewing was available. Regenerate it once to view it here.");
+
+        return Ok(new AccountSecretKeyViewResponse(credentialProtector.Unprotect(user.AccountSecretKeyEncrypted)));
+    }
+
     [HttpDelete("secret-key")]
     public async Task<ActionResult<ProfileResponse>> RevokeSecretKey(CancellationToken cancellationToken)
     {
@@ -125,6 +142,7 @@ public sealed class ProfileController(
         if (user is null) return Unauthorized();
 
         user.AccountSecretKeyHash = null;
+        user.AccountSecretKeyEncrypted = null;
         user.AccountSecretKeyPrefix = null;
         user.AccountSecretKeyCreatedAt = null;
 
@@ -369,6 +387,7 @@ public sealed class ProfileController(
     public sealed record BackupEmailOtpRequest(string? Code);
     public sealed record BackupEmailLinkRequest(string? Token);
     public sealed record AccountSecretKeyResponse(string SecretKey, string Prefix, DateTimeOffset CreatedAt);
+    public sealed record AccountSecretKeyViewResponse(string SecretKey);
     public sealed record ProfileResponse(
         string Name,
         string Username,

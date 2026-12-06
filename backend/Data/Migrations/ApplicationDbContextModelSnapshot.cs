@@ -881,6 +881,10 @@ namespace SafePassage.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("AccountSecretKeyCreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AccountSecretKeyEncrypted")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("AccountSecretKeyHash")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");

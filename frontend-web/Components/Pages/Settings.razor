@@ -95,7 +95,7 @@
             {
                 <section class="settings-panel secret-key-panel">
                     <h3>Account secret key</h3>
-                    <p class="settings-note">Use this key as an alternative to mobile approval for a website sign-in in the Safe Passage extension. Extension sign-in itself still requires mobile approval. The full key is only shown once when generated so you can copy or download it.</p>
+                    <p class="settings-note">Use this key as an alternative to mobile approval for a website sign-in in the Safe Passage extension. Extension sign-in itself still requires mobile approval. The key is encrypted at rest and only visible to you.</p>
                     @if (HasAccountSecretKey)
                     {
                         <p class="settings-verified-email">
@@ -106,6 +106,15 @@
                                 <span>(created @AccountSecretKeyCreatedAt.Value.ToLocalTime().ToString("MMM d, yyyy"))</span>
                             }
                         </p>
+                        <div class="settings-key-reveal">
+                            @if (RevealedAccountSecretKey is not null)
+                            {
+                                <code class="settings-key-full">@RevealedAccountSecretKey</code>
+                            }
+                            <button type="button" class="settings-revoke-btn" @onclick="ToggleAccountSecretKeyVisibilityAsync" disabled="@(LoadingAccountSecretKey || GeneratingSecretKey || RevokingSecretKey)">
+                                @(LoadingAccountSecretKey ? "Loading…" : RevealedAccountSecretKey is null ? "View Secret Key" : "Hide Secret Key")
+                            </button>
+                        </div>
                     }
                     @if (!string.IsNullOrWhiteSpace(SecretKeyError)) { <div class="settings-alert error" role="alert">@SecretKeyError</div> }
                     @if (!string.IsNullOrWhiteSpace(SecretKeyNotice)) { <div class="settings-alert ok" role="status">@SecretKeyNotice</div> }
@@ -211,7 +220,7 @@
                 </div>
                 <div>
                     <h2 id="sp-secret-title">Your account secret key</h2>
-                    <p>Save or download this key now. For your security, it will not be shown again after you close this window.</p>
+                    <p>You can return to Settings to view this key later. Save or download it somewhere secure.</p>
                 </div>
             </div>
             <div class="sp-secret-box">
@@ -254,6 +263,8 @@
     .settings-profile-form{margin:18px 0}
     .backup-email-panel,.secret-key-panel{margin-top:16px}
     .secret-key-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .settings-key-reveal{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:-5px 0 14px}
+    .settings-key-full{max-width:100%;padding:8px 10px;border:1px solid var(--sp-topbar-border,#cbd5dc);border-radius:6px;background:var(--sp-bg-page,#f8fafc);color:var(--sp-text-primary,#0f172a);overflow-wrap:anywhere;font-size:12px}
     .settings-revoke-btn{padding:8px 13px;border:1px solid #d8dee4;border-radius:6px;background:var(--sp-bg-card,#fff);color:#b42318;font-size:12px;font-weight:650;cursor:pointer}
     .settings-revoke-btn:hover{background:#fff1f0;border-color:#fda29b}
     .settings-revoke-btn:disabled{opacity:.6;cursor:wait}
@@ -344,10 +355,11 @@
     private const long MaxProfileImageBytes = 1024 * 1024;
     private string SelectedTheme = "light";
     private bool SendingEmailCode, VerifyingEmail, EmailVerificationSent;
-    private bool HasAccountSecretKey, GeneratingSecretKey, RevokingSecretKey, IsSecretKeyModalOpen;
+    private bool HasAccountSecretKey, GeneratingSecretKey, RevokingSecretKey, IsSecretKeyModalOpen, LoadingAccountSecretKey;
     private string? AccountSecretKeyPrefix;
     private DateTimeOffset? AccountSecretKeyCreatedAt;
     private string SecretKeyError = "", SecretKeyNotice = "", SecretKeyModalStatus = "";
+    private string? RevealedAccountSecretKey;
     private AccountSecretKeyResult? GeneratedSecretKey;
 
     protected override async Task OnInitializedAsync()
@@ -553,6 +565,7 @@
         SecretKeyError = "";
         SecretKeyNotice = "";
         SecretKeyModalStatus = "";
+        RevealedAccountSecretKey = null;
         GeneratingSecretKey = true;
         try
         {
@@ -579,11 +592,27 @@
             AccountSecretKeyPrefix = profile.AccountSecretKeyPrefix;
             AccountSecretKeyCreatedAt = profile.AccountSecretKeyCreatedAt;
             GeneratedSecretKey = null;
+            RevealedAccountSecretKey = null;
             IsSecretKeyModalOpen = false;
             SecretKeyNotice = "Account secret key revoked.";
         }
         catch (Exception ex) { SecretKeyError = ex.Message; }
         finally { RevokingSecretKey = false; }
+    }
+
+    private async Task ToggleAccountSecretKeyVisibilityAsync()
+    {
+        SecretKeyError = "";
+        if (RevealedAccountSecretKey is not null)
+        {
+            RevealedAccountSecretKey = null;
+            return;
+        }
+
+        LoadingAccountSecretKey = true;
+        try { RevealedAccountSecretKey = (await Api.ViewAccountSecretKeyAsync()).SecretKey; }
+        catch (Exception ex) { SecretKeyError = ex.Message; }
+        finally { LoadingAccountSecretKey = false; }
     }
 
     private async Task CopySecretKeyAsync()
@@ -607,7 +636,7 @@
             + $"Role: {Api.CurrentRole ?? "User"}\n"
             + $"Created (UTC): {GeneratedSecretKey.CreatedAt:yyyy-MM-dd HH:mm:ss 'UTC'}\n\n"
             + $"Secret Key:\n{GeneratedSecretKey.SecretKey}\n\n"
-            + $"Keep this file in a secure location. Safe Passage does not store the raw key.\n";
+            + $"Keep this file in a secure location. The key is encrypted at rest in Safe Passage.\n";
         await JS.InvokeVoidAsync("safePassageAuthSession.downloadTextFile", $"safepassage-secret-key-{safeUsername}.txt", content);
         SecretKeyModalStatus = $"Downloaded safepassage-secret-key-{safeUsername}.txt.";
     }
