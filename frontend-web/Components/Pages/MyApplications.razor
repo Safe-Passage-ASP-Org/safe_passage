@@ -7,16 +7,14 @@
     <h1 class="sp-page-title">My Applications</h1>
     <p class="sp-page-subtitle">Save shortcuts to the websites and apps you use regularly.</p>
 </div>
-<div class="personal-app-toolbar"><span>@Shortcuts.Count personal shortcuts</span><button type="button" class="my-apps-launch" @onclick="OpenCreate">＋ Add Application</button></div>
+<div class="my-apps-actions">
+    @if (IsPro)
+    {
+        <a class="extension-download-link" href="/downloads/safepassage-extension.zip" download="safepassage-extension.zip">Download Browser Extension (.zip) <span aria-hidden="true">↓</span></a>
+    }
+    <div class="personal-app-toolbar"><span>@Shortcuts.Count personal shortcuts</span><button type="button" class="my-apps-launch" @onclick="OpenCreate">＋ Add Application</button></div>
+</div>
 @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="my-apps-notice" role="status">@Notice</div> }
-
-<section class="sp-card" style="margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-    <div>
-        <h2 style="margin: 0 0 4px; font-size: 1rem;">Safe Passage Browser Extension</h2>
-        <p style="margin: 0; font-size: 0.875rem; opacity: 0.8;">Download and unzip, then open <code>chrome://extensions</code>, enable Developer mode, and click <strong>Load unpacked</strong> to authenticate and autofill custom sites.</p>
-    </div>
-    <a class="my-apps-launch" href="/downloads/safepassage-extension.zip" download="safepassage-extension.zip">Download Extension (.zip)</a>
-</section>
 
 @if (!string.IsNullOrWhiteSpace(Error))
 {
@@ -91,6 +89,7 @@
 
 <style>
     .my-apps-sort{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 12px;color:#64748b;font-size:12px}.my-apps-sort select{border:1px solid #cbd5dc;border-radius:5px;padding:8px;background:#fff;color:#334155;font:inherit;font-size:12px}.my-apps-card{padding:4px 20px}.my-apps-row{display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid #edf0f2}.my-apps-row:last-of-type{border-bottom:0}.my-apps-mark{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:7px;background:#e5f2ed;color:#087f75;font-weight:800}.my-apps-mark.my-apps-site-icon{object-fit:contain;padding:3px}.my-apps-row div{min-width:0;flex:1}.my-apps-row h2{margin:0 0 4px;font-size:15px}.my-apps-row p{margin:0;color:#64748b;font-size:12px}.my-apps-section-title{padding:14px 0 4px;margin:0;font-size:14px}.personal-app-toolbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;color:#64748b;font-size:12px}.catalog-header{margin-top:27px}.catalog-status{padding:6px 9px;border-radius:12px;background:#f1f5f9;color:#64748b;font-size:10px;font-weight:700;white-space:nowrap}.catalog-status.available{background:#e5f5ed;color:#087f5b}.catalog-status.pending{background:#fff5df;color:#946200}.catalog-status.denied{background:#fcecea;color:#9d332b}.my-apps-launch{flex:0 0 auto;padding:8px 12px;border:0;border-radius:5px;background:#087f75;color:#fff;text-decoration:none;font:inherit;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}.my-apps-launch:hover{background:#066d65}.my-apps-launch:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.my-apps-state,.my-apps-note{padding:20px 0;color:#64748b;font-size:13px}.my-apps-note{border-top:1px solid #edf0f2;margin:0;font-size:11px}.my-apps-error{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#fcecea;color:#9d332b;font-size:13px}.my-apps-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#e5f5ed;color:#087f5b;font-size:13px}.shortcut-action,.shortcut-remove{border:0;background:transparent;color:#087f75;font-size:11px;font-weight:700;cursor:pointer}.shortcut-remove{color:#a3332a}.shortcut-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.48)}.shortcut-modal{width:min(100%,460px);max-height:88vh;overflow:auto;background:#fff;border-radius:8px;padding:23px;box-shadow:0 24px 70px rgba(15,23,42,.24)}.shortcut-modal header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}.shortcut-modal header small{font-size:10px;font-weight:700;color:#087f75}.shortcut-modal header h2{font-size:20px;margin:5px 0}.shortcut-modal header>button{border:0;background:none;color:#64748b;font-size:25px;cursor:pointer}.shortcut-modal form{display:grid;gap:14px}.shortcut-modal form>label{display:grid;gap:6px;font-size:12px;font-weight:650;color:#334155}.shortcut-modal input,.shortcut-modal textarea{border:1px solid #cbd5dc;border-radius:5px;padding:10px;font:inherit;font-size:13px}.shortcut-modal form small{color:#64748b;font-size:11px;font-weight:400}.shortcut-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.shortcut-cancel{border:0;border-radius:5px;background:#f1f5f9;color:#334155;padding:8px 12px;font-size:11px;font-weight:700}.my-apps-launch:disabled{opacity:.65}.my-apps-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#e5f5ed;color:#087f5b;font-size:13px}
+    .my-apps-actions{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin:0 0 16px}.personal-app-toolbar{width:100%}.extension-download-link{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #cbd5dc;border-radius:5px;color:#087f75;text-decoration:none;font-size:10px;font-weight:650}.extension-download-link:hover{background:#e5f5ed}.extension-download-link:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}
     @@media(max-width:520px){.my-apps-card{padding:4px 14px}.my-apps-row{gap:10px}.my-apps-row h2{font-size:13px}.my-apps-row p{font-size:11px}}
 </style>
 
@@ -98,6 +97,7 @@
     private List<VaultSiteSummary> SavedSites = [];
     private List<UserApplicationShortcut> Shortcuts = [];
     private bool Loading = true;
+    private bool IsPro;
     private bool ShortcutModal, SavingShortcut;
     private string Error = "";
     private string Notice = "", ShortcutError = "";
@@ -111,9 +111,11 @@
         {
             var sitesTask = Api.GetVaultSitesAsync();
             var shortcutsTask = Api.GetMyApplicationShortcutsAsync();
-            await Task.WhenAll(sitesTask, shortcutsTask);
+            var entitlementsTask = Api.GetMySubscriptionEntitlementsAsync();
+            await Task.WhenAll(sitesTask, shortcutsTask, entitlementsTask);
             SavedSites = await sitesTask;
             Shortcuts = await shortcutsTask;
+            IsPro = (await entitlementsTask).IsPro;
         }
         catch (Exception exception) { Error = exception.Message; }
         finally { Loading = false; }
