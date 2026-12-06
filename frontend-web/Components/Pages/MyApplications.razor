@@ -5,7 +5,7 @@
 <PageTitle>My Applications – Safe Passage</PageTitle>
 <div class="sp-page-header">
     <h1 class="sp-page-title">My Applications</h1>
-    <p class="sp-page-subtitle">Your personal application shortcuts and apps assigned directly to you or through your groups.</p>
+    <p class="sp-page-subtitle">Save shortcuts to the websites and apps you use regularly.</p>
 </div>
 <div class="personal-app-toolbar"><span>@Shortcuts.Count personal shortcuts</span><button type="button" class="my-apps-launch" @onclick="OpenCreate">＋ Add Application</button></div>
 @if (!string.IsNullOrWhiteSpace(Notice)) { <div class="my-apps-notice" role="status">@Notice</div> }
@@ -22,8 +22,6 @@
 {
     <div class="my-apps-error" role="alert">@Error</div>
 }
-<div class="my-apps-sort"><label for="my-apps-sort">Sort by</label><select id="my-apps-sort" aria-label="Sort my applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option></select></div>
-
 <section class="sp-card my-apps-card">
     <h2 class="my-apps-section-title">Personal Applications</h2>
     @if (Loading)
@@ -46,42 +44,6 @@
                 <a class="my-apps-launch" href="@shortcut.LaunchUrl" target="_blank" rel="noopener noreferrer">Launch <span aria-hidden="true">↗</span></a>
             </article>
         }
-    }
-</section>
-
-<div class="sp-page-header catalog-header"><h2 class="sp-page-title">Applications assigned to you</h2><p class="sp-page-subtitle">Access assigned directly to your account or through a group.</p></div>
-<section class="sp-card my-apps-card">
-    @if (Loading)
-    {
-        <p class="my-apps-state" role="status">Loading your applications…</p>
-    }
-    else if (!string.IsNullOrWhiteSpace(Error))
-    {
-        <p class="my-apps-state">Your application assignments are unavailable.</p>
-    }
-    else if (Applications.Count == 0)
-    {
-        <p class="my-apps-state">No applications are assigned to your account yet. Contact your administrator if you expected access.</p>
-    }
-    else
-    {
-        @foreach (var application in SortedApplications)
-        {
-            <article class="my-apps-row">
-                @if (!FailedIconIds.Contains(application.Id) && IconUrl(application.LaunchUrl) is { } iconUrl) { <img class="my-apps-mark my-apps-site-icon" src="@iconUrl" alt="" @onerror="() => IconFailed(application.Id)" /> }
-                else { <span class="my-apps-mark">@Mark(application.Name)</span> }
-                <div><h2>@application.Name</h2><p>@(string.IsNullOrWhiteSpace(application.Description) ? "No description provided." : application.Description)</p></div>
-                @if (!string.IsNullOrWhiteSpace(application.LaunchUrl))
-                {
-                    <a class="my-apps-launch" href="@application.LaunchUrl" target="_blank" rel="noopener noreferrer" aria-label="Launch @application.Name">Launch <span aria-hidden="true">↗</span></a>
-                }
-                else
-                {
-                    <span class="my-apps-badge" title="Ask your administrator to configure a launch URL">Launch unavailable</span>
-                }
-            </article>
-        }
-        <p class="my-apps-note">Application assignments do not bypass Safe Passage security policies, MFA, or trusted-device requirements.</p>
     }
 </section>
 
@@ -133,30 +95,23 @@
 </style>
 
 @code {
-    private List<AccessibleApplication> Applications = [];
     private List<VaultSiteSummary> SavedSites = [];
     private List<UserApplicationShortcut> Shortcuts = [];
     private bool Loading = true;
     private bool ShortcutModal, SavingShortcut;
     private string Error = "";
     private string Notice = "", ShortcutError = "";
-    private string SortOrder = "name-asc";
     private Guid? EditingShortcutId;
     private UserApplicationShortcutForm ShortcutDraft = new();
     private readonly HashSet<Guid> FailedIconIds = [];
-    private IEnumerable<AccessibleApplication> SortedApplications => SortOrder == "name-desc"
-        ? Applications.OrderByDescending(application => application.Name, StringComparer.OrdinalIgnoreCase)
-        : Applications.OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            var applicationsTask = Api.GetMyApplicationsAsync();
             var sitesTask = Api.GetVaultSitesAsync();
             var shortcutsTask = Api.GetMyApplicationShortcutsAsync();
-            await Task.WhenAll(applicationsTask, sitesTask, shortcutsTask);
-            Applications = await applicationsTask;
+            await Task.WhenAll(sitesTask, shortcutsTask);
             SavedSites = await sitesTask;
             Shortcuts = await shortcutsTask;
         }
