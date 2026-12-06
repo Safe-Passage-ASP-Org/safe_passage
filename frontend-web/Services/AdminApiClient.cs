@@ -1185,7 +1185,7 @@ public sealed record AdminDevice(Guid Id, string DeviceId, string DeviceName, st
     DateTimeOffset RegistrationDate, DateTimeOffset? LastActiveDate, string Status, string TrustStatus, Guid UserId,
     bool HasSigningKey = false, bool HasPendingSigningKey = false, DevicePostureInfo? Posture = null);
 public sealed record AdminApplication(Guid Id, string Name, string Description, int UserAccessCount, int GroupAccessCount, int OrganizationAccessCount = 0,
-    string LaunchUrl = "", string? ClientId = null, string ClientType = "confidential", string RedirectUris = "", string PostLogoutRedirectUris = "", string AllowedScopes = "openid profile email", bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, string? ClientSecret = null);
+    string LaunchUrl = "", string? ClientId = null, string ClientType = "confidential", string RedirectUris = "", string PostLogoutRedirectUris = "", string AllowedScopes = "openid profile email", bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, bool IsSafePassageApplication = false, string? ClientSecret = null);
 public sealed record AccessibleApplication(
     Guid Id,
     string Name,

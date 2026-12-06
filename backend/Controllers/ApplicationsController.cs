@@ -43,7 +43,9 @@ public sealed class ApplicationsController(
                 application.AllowAccessRequests,
                 application.Category,
                 application.AutoFillUsername,
-                application.EncryptedAutoFillPassword != ""))
+                application.EncryptedAutoFillPassword != "",
+                application.Id == DbInitializer.MobileApplicationId
+                    || application.Id == DbInitializer.AdminApplicationId))
             .ToListAsync(cancellationToken);
 
         return Ok(applications);
@@ -72,7 +74,9 @@ public sealed class ApplicationsController(
                 candidate.AllowAccessRequests,
                 candidate.Category,
                 candidate.AutoFillUsername,
-                candidate.EncryptedAutoFillPassword != ""))
+                candidate.EncryptedAutoFillPassword != "",
+                candidate.Id == DbInitializer.MobileApplicationId
+                    || candidate.Id == DbInitializer.AdminApplicationId))
             .SingleOrDefaultAsync(cancellationToken);
 
         return application is null ? NotFound() : Ok(application);
@@ -286,9 +290,11 @@ public sealed class ApplicationsController(
         else await oidcApplications.UpdateAsync(old, descriptor, ct);
         return secret;
     }
-    private static ApplicationSummary ToSummary(Application app, int users, int groups, string? secret = null) => new(app.Id, app.Name, app.Description, app.LaunchUrl, users, groups, app.OrganizationAccess.Count, app.ClientId, app.ClientType, app.RedirectUris, app.PostLogoutRedirectUris, app.AllowedScopes, app.IsPublished, app.AllowAccessRequests, app.Category, app.AutoFillUsername, !string.IsNullOrEmpty(app.EncryptedAutoFillPassword), secret);
+    private static bool IsSafePassageApplication(Guid applicationId) =>
+        applicationId == DbInitializer.MobileApplicationId || applicationId == DbInitializer.AdminApplicationId;
+    private static ApplicationSummary ToSummary(Application app, int users, int groups, string? secret = null) => new(app.Id, app.Name, app.Description, app.LaunchUrl, users, groups, app.OrganizationAccess.Count, app.ClientId, app.ClientType, app.RedirectUris, app.PostLogoutRedirectUris, app.AllowedScopes, app.IsPublished, app.AllowAccessRequests, app.Category, app.AutoFillUsername, !string.IsNullOrEmpty(app.EncryptedAutoFillPassword), IsSafePassageApplication(app.Id), secret);
     public sealed record ApplicationRequest(string? Name, string? Description, string? ClientType = null, string? RedirectUris = null, string? PostLogoutRedirectUris = null, string? AllowedScopes = null, string? LaunchUrl = null, bool? IsPublished = null, bool? AllowAccessRequests = null, string? LoginUrl = null, string? Category = null, string? AutoFillUsername = null, string? AutoFillPassword = null);
-    public sealed record ApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, int UserAccessCount, int GroupAccessCount, int OrganizationAccessCount, string? ClientId, string ClientType, string RedirectUris, string PostLogoutRedirectUris, string AllowedScopes, bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, string? ClientSecret = null);
+    public sealed record ApplicationSummary(Guid Id, string Name, string Description, string LaunchUrl, int UserAccessCount, int GroupAccessCount, int OrganizationAccessCount, string? ClientId, string ClientType, string RedirectUris, string PostLogoutRedirectUris, string AllowedScopes, bool IsPublished = false, bool AllowAccessRequests = false, string Category = "Other", string AutoFillUsername = "", bool HasAutoFillPassword = false, bool IsSafePassageApplication = false, string? ClientSecret = null);
     public sealed record ApplicationAccessRequest(List<Guid>? UserIds, List<Guid>? GroupIds, List<Guid>? OrganizationIds = null);
     public sealed record ApplicationAccessSummary(List<Guid> UserIds, List<Guid> GroupIds, List<Guid> OrganizationIds);
 }
