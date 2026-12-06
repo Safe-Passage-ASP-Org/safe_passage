@@ -10,7 +10,7 @@ namespace SafePassage.Api.Tests;
 public sealed class ApplicationsControllerTests
 {
     [Fact]
-    public async Task GetAll_ExcludesDemoApplicationsAndKeepsRegisteredApplications()
+    public async Task GetAll_ExcludesDemoAndSafePassageApplicationsAndKeepsCustomerApplications()
     {
         await using var dbContext = new ApplicationDbContext(
             new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -32,16 +32,14 @@ public sealed class ApplicationsControllerTests
 
         var result = Assert.IsType<OkObjectResult>(response.Result);
         var applications = Assert.IsAssignableFrom<IReadOnlyList<ApplicationsController.ApplicationSummary>>(result.Value);
-        Assert.Equal(3, applications.Count);
+        Assert.Single(applications);
         Assert.Contains(applications, application =>
             application.Id == registeredApplication.Id && !application.IsSafePassageApplication);
-        Assert.Contains(applications, application =>
-            application.Id == DbInitializer.MobileApplicationId && application.IsSafePassageApplication);
-        Assert.Contains(applications, application =>
-            application.Id == DbInitializer.AdminApplicationId && application.IsSafePassageApplication);
         Assert.DoesNotContain(applications, application =>
             application.Id == DbInitializer.FinanceTestApplicationId
             || application.Id == DbInitializer.TeamWorkspaceDemoApplicationId
-            || application.Id == DbInitializer.LearningHubDemoApplicationId);
+            || application.Id == DbInitializer.LearningHubDemoApplicationId
+            || application.Id == DbInitializer.MobileApplicationId
+            || application.Id == DbInitializer.AdminApplicationId);
     }
 }

@@ -24,7 +24,9 @@ public sealed class ApplicationsController(
             .Where(application =>
                 application.Id != DbInitializer.FinanceTestApplicationId
                 && application.Id != DbInitializer.TeamWorkspaceDemoApplicationId
-                && application.Id != DbInitializer.LearningHubDemoApplicationId)
+                && application.Id != DbInitializer.LearningHubDemoApplicationId
+                && application.Id != DbInitializer.MobileApplicationId
+                && application.Id != DbInitializer.AdminApplicationId)
             .OrderBy(application => application.Name)
             .Select(application => new ApplicationSummary(
                 application.Id,

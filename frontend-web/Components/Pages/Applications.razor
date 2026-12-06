@@ -23,19 +23,17 @@
 @if (Loading) { <p class="apps-state" role="status">Loading applications…</p> }
 else
 {
-    @foreach (var group in ApplicationGroups)
-    {
-        <section class="application-group" aria-labelledby="@group.Id">
-            <h2 class="application-group-title" id="@group.Id">@group.Title <span>(@group.Applications.Count)</span></h2>
-            @if (group.Applications.Count == 0)
+    <section class="application-group" aria-labelledby="customer-applications">
+        <h2 class="application-group-title" id="customer-applications">Customer Applications <span>(@SortedApplications.Count())</span></h2>
+        @if (!SortedApplications.Any())
+        {
+            <div class="sp-card apps-state">@(RegisteredApplications.Count == 0 ? "No customer applications are registered." : "No customer applications match your search.")</div>
+        }
+        else
+        {
+            <div class="apps-grid">
+            @foreach (var app in SortedApplications)
             {
-                <div class="sp-card apps-state">@(string.IsNullOrWhiteSpace(SearchTerm) ? "No applications in this category." : "No applications in this category match your search.")</div>
-            }
-            else
-            {
-                <div class="apps-grid">
-                @foreach (var app in group.Applications)
-                {
                     <article class="sp-card app-card"><div class="app-card-top">
                         @if (!FailedIconIds.Contains(app.Id) && IconUrl(app.LaunchUrl) is { } iconUrl) { <img class="app-mark app-site-icon" src="@iconUrl" alt="" @onerror="() => IconFailed(app.Id)" /> }
                         else { <span class="app-mark">@Mark(app.Name)</span> }
@@ -47,11 +45,10 @@ else
                         <p class="app-catalog-state">@(app.IsPublished ? "Published · available to Organization Owners and Managers" : "Hidden from organization catalog")</p>
                         <div class="app-access-summary"><div><strong>@app.UserAccessCount</strong><span>users</span></div><div><strong>@app.GroupAccessCount</strong><span>groups</span></div><div><strong>@app.OrganizationAccessCount</strong><span>organizations</span></div></div>
                         <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button></div></article>
-                }
-                </div>
             }
-        </section>
-    }
+            </div>
+        }
+    </section>
 }
 
 @if (EditModal)
@@ -108,21 +105,6 @@ else
         "groups-desc" => FilteredApplications.OrderByDescending(app => app.GroupAccessCount).ThenBy(app => app.Name, StringComparer.OrdinalIgnoreCase),
         _ => FilteredApplications.OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
     };
-    private List<ApplicationGroup> ApplicationGroups
-    {
-        get
-        {
-            var applications = SortedApplications.ToList();
-            return
-            [
-                new("customer-applications", "Customer Applications", applications.Where(app => !app.IsSafePassageApplication).ToList()),
-                new("safe-passage-platform", "Safe Passage Platform", applications.Where(app => app.IsSafePassageApplication).ToList())
-            ];
-        }
-    }
-
-    private sealed record ApplicationGroup(string Id, string Title, List<AdminApplication> Applications);
-
     protected override async Task OnInitializedAsync() { await LoadAsync(); }
     private async Task LoadAsync() { Loading = true; Error = ""; try { RegisteredApplications = await Api.GetApplicationsAsync(); PendingVaultSites = await Api.GetPendingVaultSitesAsync(); } catch (Exception ex) { Error = ex.Message; } finally { Loading = false; } }
     private static string Mark(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
