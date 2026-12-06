@@ -409,7 +409,7 @@ public static class DbInitializer
         application.LaunchUrl = string.IsNullOrWhiteSpace(launchUrl) ? "http://localhost:5092/finance-demo" : launchUrl.Trim();
         application.Category = "Finance";
         application.IsPublished = true;
-        application.AllowAccessRequests = true;
+        application.AllowAccessRequests = false;
         dbContext.SaveChanges();
     }
 
@@ -441,7 +441,7 @@ public static class DbInitializer
             : launchUrl.Trim();
         application.Category = category;
         application.IsPublished = true;
-        application.AllowAccessRequests = true;
+        application.AllowAccessRequests = false;
         dbContext.SaveChanges();
     }
 

@@ -12,9 +12,8 @@ public sealed class AdminNotificationService(AdminApiClient api)
         try
         {
             var devicesTask = api.GetDevicesAsync(cancellationToken);
-            var requestsTask = api.GetAdminAccessRequestsAsync("Pending", cancellationToken);
             var websitesTask = api.GetPendingVaultSitesAsync(cancellationToken);
-            await Task.WhenAll(devicesTask, requestsTask, websitesTask);
+            await Task.WhenAll(devicesTask, websitesTask);
 
             var notifications = new List<AdminNotification>();
             notifications.AddRange(devicesTask.Result
@@ -26,13 +25,6 @@ public sealed class AdminNotificationService(AdminApiClient api)
                     $"{device.DeviceName} is waiting to be trusted.",
                     device.RegistrationDate,
                     "/devices")));
-            notifications.AddRange(requestsTask.Result.Select(request => new AdminNotification(
-                $"request:{request.Id}",
-                "Application access",
-                "Application access request",
-                $"{request.Username} requested access to {request.ApplicationName}.",
-                request.RequestedAt,
-                "/access-requests")));
             notifications.AddRange(websitesTask.Result.Select(site => new AdminNotification(
                 $"website:{site.Id}",
                 "Website verification",

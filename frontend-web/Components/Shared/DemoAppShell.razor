@@ -68,7 +68,7 @@
                 <input id="demo-password" type="password" @bind="Password" autocomplete="current-password" required disabled="@Busy" />
                 <button class="demo-primary" type="submit" disabled="@Busy">@(Busy ? "Connecting…" : "Continue securely") <span aria-hidden="true">→</span></button>
             </form>
-            <p class="demo-login-foot">Safe Passage checks your app assignment and device policy after sign-in. Request access from Browse Applications if needed.</p>
+            <p class="demo-login-foot">Safe Passage checks your organization access and device policy after sign-in. Ask your Organization Owner or Manager to connect this application.</p>
         </section>
     }
 
@@ -191,7 +191,7 @@
             {
                 "account_inactive" => "Your Safe Passage account is inactive.",
                 "application_not_found" => $"{ApplicationName} is not registered in Safe Passage. Contact the project administrator.",
-                "access_not_assigned" => $"You are not assigned to {ApplicationName} yet. Request access from Browse Applications in Safe Passage and ask an administrator to approve it.",
+                "access_not_assigned" => $"You do not have access to {ApplicationName} yet. Ask your Organization Owner or Manager to connect this application.",
                 "trusted_device_required" => "A trusted mobile device is required to access this demo.",
                 "device_posture_noncompliant" => "Your trusted device does not meet the current security policy.",
                 _ => $"Safe Passage denied access ({decision.Reason})."

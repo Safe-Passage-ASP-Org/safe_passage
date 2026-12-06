@@ -29,13 +29,20 @@ else if (Organization is not null)
             <h1 class="sp-page-title">@Organization.Name</h1>
             <p class="sp-page-subtitle">@(string.IsNullOrWhiteSpace(Organization.Description) ? "No description provided." : Organization.Description)</p>
         </div>
-        @if (CanEdit && Organization.IsActive)
+        @if ((CanEdit || CanManageApplications) && Organization.IsActive)
         {
             <div class="org-detail-actions">
-                <button type="button" class="org-detail-secondary" @onclick="OpenEdit">Edit details</button>
-                @if (IsOwner)
+                @if (CanManageApplications)
                 {
-                    <button type="button" class="org-detail-danger" @onclick="() => ConfirmArchive = !ConfirmArchive" disabled="@Busy">Deactivate</button>
+                    <a class="org-detail-secondary" href="@($"/organization-applications?organizationId={Organization.Id}")">Manage applications</a>
+                }
+                @if (CanEdit)
+                {
+                    <button type="button" class="org-detail-secondary" @onclick="OpenEdit">Edit details</button>
+                    @if (IsOwner)
+                    {
+                        <button type="button" class="org-detail-danger" @onclick="() => ConfirmArchive = !ConfirmArchive" disabled="@Busy">Deactivate</button>
+                    }
                 }
             </div>
         }
@@ -223,6 +230,7 @@ else if (Organization is not null)
     private bool IsOwner => Organization?.MembershipRole == "Owner";
     private bool IsManager => Organization?.MembershipRole == "Manager";
     private bool CanEdit => Api.IsAdministrator || IsOwner;
+    private bool CanManageApplications => IsOwner || IsManager;
     private bool CanAssignRoles => Api.IsAdministrator || IsOwner;
     private bool CanInvite => CanAssignRoles || IsManager;
     private bool CanManageMembers => CanInvite;

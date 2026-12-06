@@ -473,6 +473,16 @@ public sealed class AdminApiClient(HttpClient http)
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public async Task RemoveApplicationFromOrganizationAsync(
+        Guid organizationId,
+        Guid applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync(
+            $"api/organizations/{organizationId}/applications/{applicationId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<OrganizationSummary> UpdateOrganizationAsync(
         Guid organizationId,
         string name,
@@ -597,12 +607,6 @@ public sealed class AdminApiClient(HttpClient http)
     public async Task<List<AccessibleApplication>> GetMyApplicationsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AccessibleApplication>>("api/applications/mine", cancellationToken) ?? [];
 
-    public async Task<List<CatalogApplication>> GetApplicationCatalogAsync(CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<CatalogApplication>>("api/applications/catalog", cancellationToken) ?? [];
-
-    public async Task<List<MyApplicationAccessRequest>> GetMyApplicationRequestsAsync(CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<MyApplicationAccessRequest>>("api/applications/requests/mine", cancellationToken) ?? [];
-
     public async Task<List<UserNotification>> GetMyNotificationsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<UserNotification>>("api/notifications", cancellationToken) ?? [];
 
@@ -646,21 +650,6 @@ public sealed class AdminApiClient(HttpClient http)
         var result = await response.Content.ReadFromJsonAsync<PromotionResult>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("The API returned an empty promotion response.");
         return result.Recipients;
-    }
-
-    public async Task RequestApplicationAccessAsync(Guid applicationId, string reason, CancellationToken cancellationToken = default)
-    {
-        using var response = await http.PostAsJsonAsync($"api/applications/{applicationId}/requests", new { reason }, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-    }
-
-    public async Task<List<AdminAccessRequest>> GetAdminAccessRequestsAsync(string status = "Pending", CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<AdminAccessRequest>>($"api/admin/access-requests?status={Uri.EscapeDataString(status)}", cancellationToken) ?? [];
-
-    public async Task DecideApplicationAccessRequestAsync(Guid requestId, bool approve, string? note, CancellationToken cancellationToken = default)
-    {
-        using var response = await http.PostAsJsonAsync($"api/admin/access-requests/{requestId}/decision", new { approve, note }, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     public async Task<List<AdminActivity>> GetAdminActivityAsync(
@@ -921,16 +910,6 @@ public sealed class AdminApiClient(HttpClient http)
     }
 
     public void ClearToken() { SetToken(null); CurrentUsername = null; CurrentEmail = null; CurrentBackupEmail = null; }
-
-    public async Task<AdminApplicationAccess> GetApplicationAccessAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<AdminApplicationAccess>($"api/admin/applications/{id}/access", cancellationToken)
-        ?? new([], [], []);
-
-    public async Task SaveApplicationAccessAsync(Guid id, AdminApplicationAccess access, CancellationToken cancellationToken = default)
-    {
-        using var response = await http.PutAsJsonAsync($"api/admin/applications/{id}/access", access, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-    }
 
     public async Task SetDeviceTrustedAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -1200,12 +1179,8 @@ public sealed record VaultSiteSummary(Guid Id, string Name, string LoginUrl, str
     bool LockedByPlan = false, bool CanGenerateTotpCode = false);
 public sealed record PendingVaultSite(Guid Id, string Name, string LoginUrl, string Origin, string Category,
     string Description, string Username, string Email, DateTimeOffset CreatedAt);
-public sealed record CatalogApplication(Guid Id, string Name, string Description, string LaunchUrl, bool IsAssigned, bool AllowAccessRequests, string? RequestStatus);
-public sealed record MyApplicationAccessRequest(Guid Id, Guid ApplicationId, string ApplicationName, string Status, string Reason, DateTimeOffset RequestedAt, DateTimeOffset? ReviewedAt, string? DecisionNote);
-public sealed record AdminAccessRequest(Guid Id, Guid ApplicationId, string ApplicationName, Guid UserId, string Username, string Email, string Status, string Reason, DateTimeOffset RequestedAt, DateTimeOffset? ReviewedAt, string? ReviewerName = null, string? DecisionNote = null);
 public sealed class AdminApplicationForm { public string Name { get; set; } = ""; public string Description { get; set; } = ""; public string LaunchUrl { get; set; } = ""; public string Category { get; set; } = ""; public string AutoFillUsername { get; set; } = ""; public string AutoFillPassword { get; set; } = ""; public bool HasAutoFillPassword { get; set; } public bool IsPublished { get; set; } public bool AllowAccessRequests { get; set; } }
 public sealed class VaultSiteForm { public string Name { get; set; } = ""; public string LoginUrl { get; set; } = ""; public string Category { get; set; } = "Other"; public string Description { get; set; } = ""; public string AutoFillUsername { get; set; } = ""; public string Password { get; set; } = ""; public string TotpSecret { get; set; } = ""; public bool ClearTotpSecret { get; set; } public bool HasPassword { get; set; } public bool HasTotpSecret { get; set; } }
-public sealed record AdminApplicationAccess(List<Guid> UserIds, List<Guid> GroupIds, List<Guid> OrganizationIds);
 public sealed record AdminActivity(Guid Id, DateTimeOffset Timestamp, string Username, string Action, string Resource, string Status, string? DeviceId = null, string? Reason = null, Guid? UserId = null);
 public sealed record AdminActivitySummary(
     int TotalCount,

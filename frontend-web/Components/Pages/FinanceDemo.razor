@@ -88,7 +88,7 @@
                 <input id="finance-password" type="password" @bind="Password" autocomplete="current-password" required disabled="@Busy" />
                 <button class="finance-primary" type="submit" disabled="@Busy">@(Busy ? "Connecting…" : "Continue securely") <span aria-hidden="true">→</span></button>
             </form>
-            <p class="finance-login-foot">Application access is checked after sign-in. If you are not assigned, request access from Browse applications in Safe Passage.</p>
+            <p class="finance-login-foot">Application access is checked after sign-in. Ask your Organization Owner or Manager to connect this application if needed.</p>
         </section>
     }
     <footer class="finance-footer">Safe Passage · Company Finance test application · No real financial data</footer>
@@ -195,7 +195,7 @@
             {
                 "account_inactive" => "Your Safe Passage account is inactive.",
                 "application_not_found" => "The Company Finance demo is not registered in Safe Passage. Contact the project administrator.",
-                "access_not_assigned" => "You are not assigned to Company Finance yet. Request access from Browse applications in Safe Passage and ask an administrator to approve it.",
+                "access_not_assigned" => "You do not have access to Company Finance yet. Ask your Organization Owner or Manager to connect this application.",
                 "trusted_device_required" => "A trusted mobile device is required to access this demo.",
                 "device_posture_noncompliant" => "Your trusted device does not meet the current security policy.",
                 _ => $"Safe Passage denied access ({decision.Reason})."

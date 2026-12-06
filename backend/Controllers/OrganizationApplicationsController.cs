@@ -78,10 +78,37 @@ public sealed class OrganizationApplicationsController(
         return Ok(new { message = "Application connected to the organization." });
     }
 
+    [HttpDelete("{applicationId:guid}")]
+    public async Task<IActionResult> RemoveApplication(
+        Guid organizationId,
+        Guid applicationId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(
+            organizationId, userId, cancellationToken, requireActiveEntitlement: false);
+        if (accessError is not null)
+            return accessError;
+
+        var access = await dbContext.ApplicationOrganizationAccesses.SingleOrDefaultAsync(
+            candidate => candidate.OrganizationId == organizationId
+                && candidate.ApplicationId == applicationId,
+            cancellationToken);
+        if (access is null)
+            return NotFound(new { message = "This application is not connected to the organization." });
+
+        dbContext.ApplicationOrganizationAccesses.Remove(access);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     private async Task<ActionResult?> ValidateManagerAccessAsync(
         Guid organizationId,
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requireActiveEntitlement = true)
     {
         var userExists = await dbContext.Users.AnyAsync(
             user => user.Id == userId && user.IsActive,
@@ -92,7 +119,10 @@ public sealed class OrganizationApplicationsController(
         var isPlatformAdmin = User.IsInRole("Admin")
             || User.IsInRole("Administrator")
             || User.IsInRole("Super Admin");
-        if (!isPlatformAdmin
+        if (isPlatformAdmin)
+            return Forbid();
+
+        if (requireActiveEntitlement
             && !await subscriptionService.HasActiveEntitlementAsync(userId, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
@@ -106,9 +136,6 @@ public sealed class OrganizationApplicationsController(
             cancellationToken);
         if (!organizationExists)
             return NotFound();
-
-        if (isPlatformAdmin)
-            return null;
 
         var membership = await dbContext.OrganizationMemberships.SingleOrDefaultAsync(
             candidate => candidate.OrganizationId == organizationId

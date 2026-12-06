@@ -75,6 +75,20 @@ else
                     @if (application.IsAdded)
                     {
                         <span class="organization-app-status">Connected</span>
+                        @if (ConfirmDisconnectApplicationId == application.Id)
+                        {
+                            <div class="organization-app-confirm" role="group" aria-label="Confirm disconnect @application.Name">
+                                <span>Disconnecting removes access for all active Organization members.</span>
+                                <button type="button" class="organization-app-disconnect-confirm" disabled="@Adding.Contains(application.Id)" @onclick="() => RemoveApplicationAsync(application)">
+                                    @(Adding.Contains(application.Id) ? "Disconnecting…" : "Confirm disconnect")
+                                </button>
+                                <button type="button" class="organization-app-cancel" disabled="@Adding.Contains(application.Id)" @onclick="() => ConfirmDisconnectApplicationId = null">Cancel</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button" class="organization-app-disconnect" disabled="@Adding.Contains(application.Id)" @onclick="() => ConfirmDisconnectApplicationId = application.Id">Disconnect</button>
+                        }
                     }
                     else
                     {
@@ -96,6 +110,10 @@ else
     .organization-apps-select{display:flex;gap:9px}
     .organization-apps-select select{flex:1;min-width:0;border:1px solid #cbd5dc;border-radius:5px;padding:9px;font:inherit}
     .organization-apps-select button,.organization-app-row button,.organization-apps-empty a{border:0;border-radius:5px;background:#087f75;color:#fff;padding:9px 12px;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
+    .organization-app-row .organization-app-disconnect{background:#fff0ef;color:#a3332a}
+    .organization-app-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-basis:100%;margin-left:52px;color:#73322d;font-size:11px}
+    .organization-app-row .organization-app-disconnect-confirm{background:#a3332a}
+    .organization-app-row .organization-app-cancel{background:#f1f5f9;color:#334155}
     .organization-apps-select button:disabled,.organization-app-row button:disabled{opacity:.6;cursor:wait}
     .organization-apps-help,.organization-apps-state,.organization-apps-empty p{margin:10px 0 0;color:#64748b;font-size:12px}
     .organization-apps-list{padding:4px 18px}
@@ -115,6 +133,7 @@ else
     private List<OrganizationSummary> Organizations = [];
     private List<OrganizationApplicationCatalogItem> Catalog = [];
     private readonly HashSet<Guid> Adding = [];
+    private Guid? ConfirmDisconnectApplicationId;
     private string SelectedOrganizationId = "";
     private string Error = "";
     private string Notice = "";
@@ -130,9 +149,8 @@ else
             HasOrganizations = availableOrganizations.Any(organization => organization.IsActive);
             Organizations = availableOrganizations
                 .Where(organization => organization.IsActive
-                    && (Api.IsAdministrator
-                        || (organization.MembershipStatus == "Active"
-                            && (organization.MembershipRole is "Owner" or "Manager"))))
+                    && organization.MembershipStatus == "Active"
+                    && (organization.MembershipRole is "Owner" or "Manager"))
                 .ToList();
             var selected = Organizations.FirstOrDefault(organization => organization.Id == RequestedOrganizationId)
                 ?? Organizations.FirstOrDefault();
@@ -186,8 +204,32 @@ else
         try
         {
             await Api.AddApplicationToOrganizationAsync(organizationId, application.Id);
-            Notice = $"{application.Name} is now connected to the Organization.";
             await LoadCatalogAsync();
+            Notice = $"{application.Name} is now connected to the Organization.";
+        }
+        catch (Exception exception)
+        {
+            Error = exception.Message;
+        }
+        finally
+        {
+            Adding.Remove(application.Id);
+        }
+    }
+
+    private async Task RemoveApplicationAsync(OrganizationApplicationCatalogItem application)
+    {
+        if (!Guid.TryParse(SelectedOrganizationId, out var organizationId) || !Adding.Add(application.Id))
+            return;
+
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.RemoveApplicationFromOrganizationAsync(organizationId, application.Id);
+            ConfirmDisconnectApplicationId = null;
+            await LoadCatalogAsync();
+            Notice = $"{application.Name} was disconnected from the Organization.";
         }
         catch (Exception exception)
         {

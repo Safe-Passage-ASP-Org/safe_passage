@@ -113,58 +113,11 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
     }
 
     [HttpPost("{applicationId:guid}/requests")]
-    public async Task<ActionResult<MyAccessRequest>> RequestAccess(
-        Guid applicationId, [FromBody] AccessRequestSubmission? submission, CancellationToken cancellationToken)
-    {
-        if (!TryGetUserId(out var userId)) return Unauthorized();
-        var user = await dbContext.Users.SingleOrDefaultAsync(candidate => candidate.Id == userId && candidate.IsActive, cancellationToken);
-        if (user is null) return Unauthorized();
-        if ((submission?.Reason?.Length ?? 0) > 1000)
-            return BadRequest(new { message = "The request reason must be 1000 characters or fewer." });
-
-        var application = await dbContext.Applications.SingleOrDefaultAsync(
-            candidate => candidate.Id == applicationId && candidate.IsPublished && candidate.AllowAccessRequests,
-            cancellationToken);
-        if (application is null) return NotFound(new { message = "This application is not accepting access requests." });
-
-        var groupIds = dbContext.UserGroups.Where(membership => membership.UserId == userId).Select(membership => membership.GroupId);
-        var alreadyAssigned = await dbContext.ApplicationUserAccesses.AnyAsync(
-                access => access.ApplicationId == applicationId && access.UserId == userId, cancellationToken)
-            || await dbContext.ApplicationGroupAccesses.AnyAsync(
-                access => access.ApplicationId == applicationId && groupIds.Contains(access.GroupId), cancellationToken)
-            || await dbContext.ApplicationOrganizationAccesses.AnyAsync(access => access.ApplicationId == applicationId
-                && dbContext.OrganizationMemberships.Any(membership => membership.OrganizationId == access.OrganizationId
-                    && membership.UserId == userId
-                    && membership.Status == OrganizationMembershipStatus.Active
-                    && membership.Organization.IsActive), cancellationToken);
-        if (alreadyAssigned)
-            return Conflict(new { message = "You already have access to this application." });
-        if (await dbContext.ApplicationAccessRequests.AnyAsync(
-                request => request.ApplicationId == applicationId && request.UserId == userId && request.Status == "Pending",
-                cancellationToken))
-            return Conflict(new { message = "You already have a pending request for this application." });
-
-        var request = new ApplicationAccessRequest
+    public IActionResult RequestAccess(Guid applicationId) =>
+        StatusCode(StatusCodes.Status410Gone, new
         {
-            Id = Guid.NewGuid(),
-            ApplicationId = applicationId,
-            UserId = userId,
-            Reason = submission?.Reason?.Trim() ?? string.Empty,
-            Status = "Pending",
-            RequestedAt = DateTimeOffset.UtcNow
-        };
-        dbContext.ApplicationAccessRequests.Add(request);
-        AddAudit(userId, "Application Access Requested", application.Name, ActivityLogStatus.Success);
-        try { await dbContext.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException)
-        {
-            return Conflict(new { message = "A pending request already exists for this application." });
-        }
-
-        return CreatedAtAction(nameof(GetMyRequests), new { }, new MyAccessRequest(
-            request.Id, application.Id, application.Name, request.Status, request.Reason,
-            request.RequestedAt, request.ReviewedAt, request.DecisionNote));
-    }
+            message = "Individual application requests are no longer supported. Ask an Organization Owner or Manager to connect the application."
+        });
 
     private bool TryGetUserId(out Guid userId)
     {
@@ -192,5 +145,4 @@ public sealed record AccessibleApplication(
     bool UsesSafePassageNativeAuthentication = false);
     public sealed record CatalogApplication(Guid Id, string Name, string Description, string LaunchUrl, bool IsAssigned, bool AllowAccessRequests, string? RequestStatus);
     public sealed record MyAccessRequest(Guid Id, Guid ApplicationId, string ApplicationName, string Status, string Reason, DateTimeOffset RequestedAt, DateTimeOffset? ReviewedAt, string? DecisionNote);
-    public sealed record AccessRequestSubmission(string? Reason);
 }

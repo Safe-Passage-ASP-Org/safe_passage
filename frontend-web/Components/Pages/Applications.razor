@@ -4,7 +4,7 @@
 @inject AdminNotificationService AdminNotifications
 
 <PageTitle>Applications – Safe Passage</PageTitle>
-<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Register applications with Safe Passage and assign access to users and groups.</p></div>
+<div class="sp-page-header"><h1 class="sp-page-title">Applications</h1><p class="sp-page-subtitle">Manage the published catalog. Organization Owners and Managers connect customer applications to their organizations.</p></div>
 <div class="apps-toolbar"><div><strong>@RegisteredApplications.Count registered applications</strong><span>App registrations and access assignments</span></div><button class="apps-primary" @onclick="OpenCreate" disabled="@Saving">＋ Register application</button></div>
 <div class="apps-sort"><input type="search" aria-label="Search applications" placeholder="Search applications…" @bind="SearchTerm" @bind:event="oninput" /><label for="application-sort">Sort by</label><select id="application-sort" aria-label="Sort applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="users-desc">Most user assignments</option><option value="groups-desc">Most group assignments</option></select></div>
 @if (!string.IsNullOrWhiteSpace(Error)) { <div class="apps-alert" role="alert">@Error</div> }
@@ -42,9 +42,9 @@ else
                         {
                             <p class="app-launch-preview">Launch URL: <a href="@app.LaunchUrl" target="_blank" rel="noopener noreferrer">@app.LaunchUrl ↗</a></p>
                         }
-                        <p class="app-catalog-state">@(app.IsPublished ? (app.AllowAccessRequests ? "Published · users may request access" : "Published · users can browse, admin assignment required") : "Hidden from user catalog")</p>
+                        <p class="app-catalog-state">@(app.IsPublished ? "Published · available to Organization Owners and Managers" : "Hidden from organization catalog")</p>
                         <div class="app-access-summary"><div><strong>@app.UserAccessCount</strong><span>users</span></div><div><strong>@app.GroupAccessCount</strong><span>groups</span></div><div><strong>@app.OrganizationAccessCount</strong><span>organizations</span></div></div>
-                        <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button><button @onclick="() => OpenAccessAsync(app)" disabled="@Saving">Manage access →</button></div></article>
+                        <div class="app-card-footer"><button @onclick="() => OpenEdit(app)" disabled="@Saving">Edit details</button></div></article>
                 }
                 </div>
             </section>
@@ -63,40 +63,13 @@ else
             <label>Description (Optional)<textarea rows="3" maxlength="2000" @bind="Draft.Description"></textarea></label>
             <label>Auto Fill Username/Email (Optional)<input maxlength="320" autocomplete="off" @bind="Draft.AutoFillUsername" /></label>
             <label>Auto Fill Password (Optional)<input type="password" maxlength="1024" autocomplete="new-password" @bind="Draft.AutoFillPassword" /><small>@(Editing is not null && Draft.HasAutoFillPassword ? "A password is saved encrypted. Leave blank to keep the saved password; enter a new one to replace it." : "The password is stored encrypted.")</small></label>
-            <label class="apps-check"><input type="checkbox" @bind="Draft.IsPublished" /> Show this application in users’ Browse applications catalog</label>
-            <label class="apps-check"><input type="checkbox" @bind="Draft.AllowAccessRequests" disabled="@(!Draft.IsPublished)" /> Allow users to request access (admin approval required)</label>
+            <label class="apps-check"><input type="checkbox" @bind="Draft.IsPublished" /> Make this application available to Organization Owners and Managers</label>
             @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="apps-alert" role="alert">@FormError</div> }
             <footer>
                 @if (Editing is not null) { <button type="button" class="apps-delete" @onclick="DeleteAppAsync" disabled="@Saving">Delete</button> }
                 <button type="button" class="apps-cancel" @onclick="CloseModals" disabled="@Saving">Cancel</button>
                 <button class="apps-primary" type="submit" disabled="@Saving">@(Saving ? "Saving…" : Editing is null ? "Register application" : "Save changes")</button>
             </footer></form>
-    </section></div>
-}
-
-@if (AccessApp is not null)
-{
-    <div class="apps-backdrop" @onclick="CloseModals"><section class="apps-modal" role="dialog" aria-modal="true" aria-labelledby="access-title" @onclick:stopPropagation="true">
-        <header><div><small>ACCESS CONTROL</small><h2 id="access-title">@AccessApp.Name</h2><p>Select users, groups, and organizations allowed to access this application.</p></div><button aria-label="Close" @onclick="CloseModals">×</button></header>
-        @if (LoadingAccess) { <p class="apps-state">Loading assignments…</p> }
-        else
-        {
-            <div class="assignment-section"><h3>Users</h3>
-            @if (DirectoryUsers.Count == 0) { <p class="apps-state">No active directory users available.</p> }
-            @foreach (var user in DirectoryUsers.Where(user => user.IsActive)) { <label class="assignment-row"><span>@user.Username <small>@user.Email</small></span><input type="checkbox" checked="@SelectedUsers.Contains(user.Id)" @onchange="args => Toggle(args, SelectedUsers, user.Id)" /></label> }
-            </div>
-            <div class="assignment-section"><h3>Groups</h3>
-            <p class="assignment-help">Members inherit access while their group is assigned. Removing the group revokes that inherited access; direct or other group assignments remain.</p>
-            @foreach (var group in DirectoryGroups) { <label class="assignment-row"><span>@group.Name <small>@group.MemberCount members</small></span><input type="checkbox" checked="@SelectedGroups.Contains(group.Id)" @onchange="args => Toggle(args, SelectedGroups, group.Id)" /></label> }
-            </div>
-            <div class="assignment-section"><h3>Organizations</h3>
-            <p class="assignment-help">Active members of an assigned, active organization inherit application access.</p>
-            @if (DirectoryOrganizations.Count == 0) { <p class="apps-state">No organizations available.</p> }
-            @foreach (var organization in DirectoryOrganizations.Where(organization => organization.IsActive)) { <label class="assignment-row"><span>@organization.Name <small>@organization.ActiveMemberCount active members</small></span><input type="checkbox" checked="@SelectedOrganizations.Contains(organization.Id)" @onchange="args => Toggle(args, SelectedOrganizations, organization.Id)" /></label> }
-            </div>
-            @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="apps-alert" role="alert">@FormError</div> }
-            <footer><button class="apps-cancel" @onclick="CloseModals" disabled="@Saving">Cancel</button><button class="apps-primary" @onclick="SaveAccessAsync" disabled="@Saving">@(Saving ? "Saving…" : "Save access")</button></footer>
-        }
     </section></div>
 }
 
@@ -117,15 +90,9 @@ else
     private List<AdminApplication> RegisteredApplications = [];
     private List<PendingVaultSite> PendingVaultSites = [];
     private readonly HashSet<Guid> ReviewingSites = [];
-    private List<AdminUser> DirectoryUsers = [];
-    private List<AdminGroup> DirectoryGroups = [];
-    private List<OrganizationSummary> DirectoryOrganizations = [];
-    private HashSet<Guid> SelectedUsers = [];
-    private HashSet<Guid> SelectedGroups = [];
-    private HashSet<Guid> SelectedOrganizations = [];
-    private AdminApplication? Editing, AccessApp;
+    private AdminApplication? Editing;
     private AdminApplicationForm Draft = new();
-    private bool Loading = true, LoadingAccess, Saving, EditModal;
+    private bool Loading = true, Saving, EditModal;
     private string Error = "", FormError = "", Notice = "", NewClientSecret = "";
     private string SortOrder = "name-asc";
     private string SearchTerm = "";
@@ -166,9 +133,10 @@ else
         catch (Exception ex) { Error = ex.Message; }
         finally { ReviewingSites.Remove(site.Id); }
     }
+
     private void OpenCreate() { Editing = null; Draft = new(); FormError = ""; EditModal = true; }
     private void OpenEdit(AdminApplication app) { Editing = app; Draft = new() { Name = app.Name, Description = app.Description, LaunchUrl = app.LaunchUrl, Category = app.Category, AutoFillUsername = app.AutoFillUsername, HasAutoFillPassword = app.HasAutoFillPassword, IsPublished = app.IsPublished, AllowAccessRequests = app.AllowAccessRequests }; FormError = ""; EditModal = true; }
-    private void CloseModals() { if (!Saving) { EditModal = false; AccessApp = null; } }
+    private void CloseModals() { if (!Saving) EditModal = false; }
     private async Task SaveAppAsync()
     {
         Saving = true;
@@ -179,7 +147,7 @@ else
             NewClientSecret = await Api.SaveApplicationAsync(Draft, Editing?.Id) ?? "";
             EditModal = false;
             Notice = string.IsNullOrWhiteSpace(NewClientSecret)
-                ? "Application saved. Assign users or groups with Manage access."
+                ? "Application saved. Organization Owners and Managers can connect it to their Organizations."
                 : "Application saved. Copy the client secret now; it is shown only once. Update the connected app with this secret.";
             await LoadAsync();
         }
@@ -187,7 +155,4 @@ else
         finally { Saving = false; }
     }
     private async Task DeleteAppAsync() { if (Editing is null) return; Saving = true; FormError = ""; try { await Api.DeleteApplicationAsync(Editing.Id); EditModal = false; Editing = null; Notice = "Application deleted."; await LoadAsync(); } catch (Exception ex) { FormError = ex.Message; } finally { Saving = false; } }
-    private async Task OpenAccessAsync(AdminApplication app) { AccessApp = app; SelectedUsers.Clear(); SelectedGroups.Clear(); SelectedOrganizations.Clear(); FormError = ""; LoadingAccess = true; try { DirectoryUsers = await Api.GetUsersAsync(); DirectoryGroups = await Api.GetGroupsAsync(); DirectoryOrganizations = await Api.GetOrganizationsAsync(); var access = await Api.GetApplicationAccessAsync(app.Id); SelectedUsers = access.UserIds.ToHashSet(); SelectedGroups = access.GroupIds.ToHashSet(); SelectedOrganizations = access.OrganizationIds.ToHashSet(); } catch (Exception ex) { FormError = ex.Message; } finally { LoadingAccess = false; } }
-    private static void Toggle(ChangeEventArgs args, HashSet<Guid> set, Guid id) { if (args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase)) set.Add(id); else set.Remove(id); }
-    private async Task SaveAccessAsync() { if (AccessApp is null) return; Saving = true; FormError = ""; try { await Api.SaveApplicationAccessAsync(AccessApp.Id, new(SelectedUsers.ToList(), SelectedGroups.ToList(), SelectedOrganizations.ToList())); AccessApp = null; Notice = "Application access assignments saved."; await LoadAsync(); } catch (Exception ex) { FormError = ex.Message; } finally { Saving = false; } }
 }

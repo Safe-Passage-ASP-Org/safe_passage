@@ -22,7 +22,6 @@
     <div class="sp-stat-card"><span class="sp-stat-label">Total Users</span><span class="sp-stat-value">@FormatMetric(TotalUsers)</span><span class="sp-stat-change">Directory accounts</span></div>
     <div class="sp-stat-card"><span class="sp-stat-label">Trusted Devices</span><span class="sp-stat-value">@FormatMetric(TrustedDevices)</span><span class="sp-stat-change">Active and trusted</span></div>
     <div class="sp-stat-card"><span class="sp-stat-label">Applications</span><span class="sp-stat-value">@FormatMetric(TotalApplications)</span><span class="sp-stat-change"><a href="/applications" style="color:inherit;text-decoration:none;">Registered apps →</a></span></div>
-    <div class="sp-stat-card"><span class="sp-stat-label">Pending Requests</span><span class="sp-stat-value" style="@(PendingAccessRequests > 0 ? "color:var(--sp-danger);" : "")">@FormatMetric(PendingAccessRequests)</span><span class="sp-stat-change"><a href="/access-requests" style="color:inherit;text-decoration:none;">Awaiting review →</a></span></div>
     <div class="sp-stat-card"><span class="sp-stat-label">MFA Events (24h)</span><span class="sp-stat-value">@FormatMetric(MfaEvents)</span><span class="sp-stat-change">Last 24 hours across all logs</span></div>
     <div class="sp-stat-card"><span class="sp-stat-label">Denied Events</span><span class="sp-stat-value" style="color:var(--sp-danger)">@FormatMetric(DeniedEvents)</span><span class="sp-stat-change">All recorded denied activity</span></div>
 </div>
@@ -61,7 +60,6 @@ else
 {
     <div class="sp-stat-grid">
         <div class="sp-stat-card"><span class="sp-stat-label">Assigned applications</span><span class="sp-stat-value">@FormatMetric(MyApplications.Count)</span><span class="sp-stat-change">Active access granted</span></div>
-        <div class="sp-stat-card"><span class="sp-stat-label">Pending requests</span><span class="sp-stat-value">@FormatMetric(PendingRequests)</span><span class="sp-stat-change"><a href="/my-applications" style="color:inherit;text-decoration:none;">Track requests →</a></span></div>
         <div class="sp-stat-card"><span class="sp-stat-label">Subscription plan</span><span class="sp-stat-value">@(MySubscription?.PlanName ?? "—")</span><span class="sp-stat-change"><a href="/subscription" style="color:inherit;text-decoration:none;">@(MySubscription?.HasActiveEntitlement == true ? "Active entitlement →" : "Manage plan →")</a></span></div>
     </div>
     <section class="sp-card home-events">
@@ -74,7 +72,7 @@ else
         </div>
         @if (Loading) { <p class="home-state" role="status">Loading your applications…</p> }
         else if (!string.IsNullOrWhiteSpace(Error)) { <p class="home-state">Your assigned applications could not be loaded.</p> }
-        else if (MyApplications.Count == 0) { <p class="home-state">No applications are assigned to your account yet. Contact your administrator if you expected access.</p> }
+        else if (MyApplications.Count == 0) { <p class="home-state">No applications are assigned to your account yet. Ask your Organization Owner or Manager to connect the applications you need.</p> }
         else
         {
             <div class="home-event-list">
@@ -103,7 +101,7 @@ else
     @@media(max-width:700px){.home-page-header{align-items:flex-start;flex-direction:column}.home-page-actions{width:100%;justify-content:flex-end}.home-subscription-heading{align-items:flex-start;flex-direction:column}.home-subscription-heading a{margin-left:0;text-align:left}.home-events-backdrop{padding:10px}.home-events-dialog{max-height:92vh}.home-event{align-items:flex-start;flex-wrap:wrap}.home-event time{margin-left:19px}.home-dialog-toolbar{align-items:flex-start;flex-direction:column}}
 </style>
 @code {
-    private int? TotalUsers, TrustedDevices, MfaEvents, DeniedEvents, TotalApplications, PendingAccessRequests, PendingRequests;
+    private int? TotalUsers, TrustedDevices, MfaEvents, DeniedEvents, TotalApplications;
     private int? PaidSubscriptionCount, PeriodsEndingSoonCount;
     private bool Loading = true;
     private bool ShowRecentEvents;
@@ -131,7 +129,7 @@ else
     {
         Loading = true;
         Error = "";
-        TotalUsers = TrustedDevices = MfaEvents = DeniedEvents = TotalApplications = PendingAccessRequests = PendingRequests = null;
+        TotalUsers = TrustedDevices = MfaEvents = DeniedEvents = TotalApplications = null;
         PaidSubscriptionCount = PeriodsEndingSoonCount = null;
         RecentEvents = [];
 
@@ -140,13 +138,10 @@ else
             if (!Api.IsAdministrator)
             {
                 var myAppsTask = Api.GetMyApplicationsAsync();
-                var myRequestsTask = Api.GetMyApplicationRequestsAsync();
                 var mySubTask = Api.GetMySubscriptionAsync();
-                await Task.WhenAll(myAppsTask, myRequestsTask, mySubTask);
+                await Task.WhenAll(myAppsTask, mySubTask);
                 MyApplications = await myAppsTask;
-                var requests = await myRequestsTask;
                 MySubscription = await mySubTask;
-                PendingRequests = requests.Count(r => r.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
                 return;
             }
 
@@ -155,15 +150,13 @@ else
             var activityTask = Api.GetAdminActivityAsync(limit: 8);
             var summaryTask = Api.GetAdminActivitySummaryAsync();
             var applicationsTask = Api.GetApplicationsAsync();
-            var accessRequestsTask = Api.GetAdminAccessRequestsAsync("Pending");
-            await Task.WhenAll(usersTask, devicesTask, activityTask, summaryTask, applicationsTask, accessRequestsTask);
+            await Task.WhenAll(usersTask, devicesTask, activityTask, summaryTask, applicationsTask);
 
             var users = await usersTask;
             var devices = await devicesTask;
             var activity = await activityTask;
             var summary = await summaryTask;
             var applications = await applicationsTask;
-            var accessRequests = await accessRequestsTask;
 
             TotalUsers = users.Count;
             var now = DateTimeOffset.UtcNow;
@@ -175,7 +168,6 @@ else
                 && periodEnd <= now.AddDays(7));
             TrustedDevices = devices.Count(device => device.Status == "ACTIVE" && device.TrustStatus == "TRUSTED");
             TotalApplications = applications.Count;
-            PendingAccessRequests = accessRequests.Count;
             MfaEvents = summary.MfaLast24h;
             DeniedEvents = summary.DeniedCount;
             RecentEvents = activity.Take(8).ToList();
