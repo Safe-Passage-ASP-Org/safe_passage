@@ -104,7 +104,9 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
                 group.Select(row => row.OrganizationName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name).ToList(),
                 true));
 
-        return Ok(applications.Concat(sharedShortcuts).OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase));
+        return Ok(applications.Concat(sharedShortcuts)
+            .OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList());
     }
 
     [HttpGet("mine/shortcuts")]
