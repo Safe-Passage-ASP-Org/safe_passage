@@ -123,7 +123,7 @@ public sealed class OrganizationApplicationsController(
             return Forbid();
 
         if (requireActiveEntitlement
-            && !await subscriptionService.HasActiveEntitlementAsync(userId, cancellationToken))
+            && !(await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken)).IsPro)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
             {

@@ -32,7 +32,8 @@ public sealed class SelfServiceOrganizationsController(
         if (IsPlatformAdminRole(user.Role))
             return Forbid();
 
-        if (!await subscriptionService.HasActiveEntitlementAsync(userId, cancellationToken))
+        var entitlements = await subscriptionService.GetUserEntitlementsAsync(userId, cancellationToken);
+        if (!entitlements.IsPro)
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
                 message = "Organization access requires an active Pro subscription."

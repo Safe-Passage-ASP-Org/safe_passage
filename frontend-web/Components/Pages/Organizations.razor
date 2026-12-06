@@ -1,6 +1,7 @@
 @page "/organizations"
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
+@inject NavigationManager Navigation
 
 <PageTitle>Organizations – Safe Passage</PageTitle>
 
@@ -11,7 +12,7 @@
     </div>
     @if (!Api.IsAdministrator)
     {
-        <a class="org-create" href="/organizations/create">Create Organization</a>
+        <button type="button" class="org-create" @onclick="OpenCreateModalAsync">Create Organization</button>
     }
 </div>
 
@@ -37,6 +38,52 @@
 @if (!string.IsNullOrWhiteSpace(Notice))
 {
     <div class="org-notice" role="status">@Notice</div>
+}
+
+@if (ShowCreateModal)
+{
+    <div class="org-modal-backdrop" role="presentation" @onclick="CloseCreateModal">
+        <section class="org-modal" role="dialog" aria-modal="true" aria-labelledby="org-create-title" @onclick:stopPropagation="true">
+            <button type="button" class="org-modal-close" aria-label="Close" @onclick="CloseCreateModal">×</button>
+            @if (EntitlementLoading)
+            {
+                <h2 id="org-create-title">Create an Organization</h2>
+                <p role="status">Checking your plan…</p>
+            }
+            else if (!IsPro)
+            {
+                <span class="org-modal-kicker">PRO FEATURE</span>
+                <h2 id="org-create-title">Create an Organization</h2>
+                <p>Creating an Organization requires an active Pro plan. Upgrade to create a workspace, connect applications, and invite members.</p>
+                @if (!string.IsNullOrWhiteSpace(CreateError))
+                {
+                    <p class="organization-create-error" role="alert">@CreateError</p>
+                }
+                <div class="org-modal-actions">
+                    <a class="org-primary org-upgrade-link" href="/subscription">View Pro plans</a>
+                    <button type="button" class="org-secondary" @onclick="CloseCreateModal">Close</button>
+                </div>
+            }
+            else
+            {
+                <span class="org-modal-kicker">ORGANIZATION SETUP</span>
+                <h2 id="org-create-title">Create an Organization</h2>
+                <p>Create your company workspace, then invite members and connect applications.</p>
+                <form class="org-create-form" @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault="true">
+                    <label>Organization name<input required maxlength="120" @bind="CreateName" /></label>
+                    <label>Description <span>(optional)</span><textarea maxlength="1000" rows="3" @bind="CreateDescription"></textarea></label>
+                    @if (!string.IsNullOrWhiteSpace(CreateError))
+                    {
+                        <p class="organization-create-error" role="alert">@CreateError</p>
+                    }
+                    <div class="org-modal-actions">
+                        <button type="submit" class="org-primary" disabled="@Creating">@(Creating ? "Creating…" : "Create Organization")</button>
+                        <button type="button" class="org-secondary" @onclick="CloseCreateModal" disabled="@Creating">Cancel</button>
+                    </div>
+                </form>
+            }
+        </section>
+    </div>
 }
 
 @if (Loading)
@@ -110,7 +157,7 @@ else
 }
 
 <style>
-    .sp-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.org-toolbar{display:flex;justify-content:flex-start;margin:-10px 0 16px}.org-archive-toggle{min-height:34px;padding:7px 11px;border:1px solid #cbd5dc;border-radius:5px;background:#fff;color:#334155;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-archive-toggle:hover{background:#f1f5f9;border-color:#94a3b8}.org-archive-toggle:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.org-card{padding:18px;display:grid;gap:16px}.org-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.org-card h2{margin:0 0 6px;color:var(--sp-text-primary);font-size:16px}.org-card p{margin:0;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-badge{flex:0 0 auto;border-radius:99px;padding:5px 9px;background:#e6f5ef;color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-badge.pending{background:#fff4d6;color:#8a5b00}.org-badge.archived{background:#e2e8f0;color:#475569}.org-card-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#64748b;font-size:11px}.org-open{display:flex;flex:1;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid #e9eef0;color:#087f75;text-decoration:none;font-size:12px;font-weight:650}.org-state{display:grid;gap:6px;padding:26px;color:#64748b;font-size:13px}.org-state strong{color:var(--sp-text-primary)}.org-alert,.org-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-alert{background:#fcecea;color:#9d332b}.org-alert button{margin-left:8px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.org-notice{background:#edf7f2;color:#087f5b}.org-create{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:5px;background:#087f75;color:#fff;padding:10px 15px;text-decoration:none;font-size:12px;font-weight:700}.org-primary,.org-secondary,.org-danger{border:0;border-radius:5px;padding:9px 13px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-primary{background:#087f75;color:#fff}.org-secondary{background:#f1f5f9;color:#334155}.org-danger{background:#fff0ef;color:#a3332a}.org-primary:disabled,.org-secondary:disabled,.org-danger:disabled{opacity:.55;cursor:wait}.org-actions{display:flex;gap:8px;align-items:center}.org-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 15px;margin-top:8px;border:1px solid #f2c4be;border-radius:7px;background:#fff8f7;color:#73322d;font-size:12px}@@media(max-width:560px){.sp-page-header{display:grid}.org-card-heading{display:grid}.org-actions{flex-wrap:wrap}}
+    .sp-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.org-toolbar{display:flex;justify-content:flex-start;margin:-10px 0 16px}.org-archive-toggle{min-height:34px;padding:7px 11px;border:1px solid #cbd5dc;border-radius:5px;background:#fff;color:#334155;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-archive-toggle:hover{background:#f1f5f9;border-color:#94a3b8}.org-archive-toggle:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.org-card{padding:18px;display:grid;gap:16px}.org-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.org-card h2{margin:0 0 6px;color:var(--sp-text-primary);font-size:16px}.org-card p{margin:0;color:var(--sp-text-secondary);font-size:12px;line-height:1.5}.org-badge{flex:0 0 auto;border-radius:99px;padding:5px 9px;background:#e6f5ef;color:#087f75;font-size:10px;font-weight:700;text-transform:uppercase}.org-badge.pending{background:#fff4d6;color:#8a5b00}.org-badge.archived{background:#e2e8f0;color:#475569}.org-card-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#64748b;font-size:11px}.org-open{display:flex;flex:1;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid #e9eef0;color:#087f75;text-decoration:none;font-size:12px;font-weight:650}.org-state{display:grid;gap:6px;padding:26px;color:#64748b;font-size:13px}.org-state strong{color:var(--sp-text-primary)}.org-alert,.org-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}.org-alert{background:#fcecea;color:#9d332b}.org-alert button{margin-left:8px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.org-notice{background:#edf7f2;color:#087f5b}.org-create{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border:0;border-radius:5px;background:#087f75;color:#fff;padding:10px 15px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.org-primary,.org-secondary,.org-danger{border:0;border-radius:5px;padding:9px 13px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.org-primary{background:#087f75;color:#fff;text-decoration:none}.org-secondary{background:#f1f5f9;color:#334155}.org-danger{background:#fff0ef;color:#a3332a}.org-primary:disabled,.org-secondary:disabled,.org-danger:disabled{opacity:.55;cursor:wait}.org-actions{display:flex;gap:8px;align-items:center}.org-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 15px;margin-top:8px;border:1px solid #f2c4be;border-radius:7px;background:#fff8f7;color:#73322d;font-size:12px}.org-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.52)}.org-modal{position:relative;width:min(100%,480px);max-height:calc(100vh - 40px);overflow:auto;padding:28px;border:1px solid #dce5e2;border-radius:12px;background:var(--sp-surface,#fff);box-shadow:0 24px 80px rgba(15,23,42,.25)}.org-modal h2{margin:6px 36px 8px 0;color:var(--sp-text-primary);font-size:21px}.org-modal>p{margin:0 0 18px;color:var(--sp-text-secondary);font-size:13px;line-height:1.55}.org-modal-kicker{color:#087f75;font-size:10px;font-weight:750;letter-spacing:.12em}.org-modal-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border:0;border-radius:6px;background:#f1f5f9;color:#334155;font-size:22px;cursor:pointer}.org-create-form{display:grid;gap:15px}.org-create-form label{display:grid;gap:7px;color:var(--sp-text-primary);font-size:12px;font-weight:650}.org-create-form label span{font-weight:400;color:#64748b}.org-create-form input,.org-create-form textarea{width:100%;box-sizing:border-box;border:1px solid #cbd5dc;border-radius:6px;padding:10px;font:inherit;font-size:14px}.org-modal-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}.org-upgrade-link{display:inline-flex;align-items:center;justify-content:center}.org-primary:focus-visible,.org-secondary:focus-visible,.org-modal-close:focus-visible,.org-create:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.organization-create-error{margin:0;color:#9d332b;font-size:13px}@@media(max-width:560px){.sp-page-header{display:grid}.org-card-heading{display:grid}.org-actions{flex-wrap:wrap}.org-modal{padding:24px 20px}}
 </style>
 
 @code {
@@ -118,14 +165,53 @@ else
     private bool Loading = true;
     private bool Busy;
     private bool ShowArchived;
+    private bool ShowCreateModal;
+    private bool EntitlementLoading;
+    private bool IsPro;
+    private bool Creating;
     private Guid? ConfirmArchiveOrganizationId;
     private string Error = "";
     private string Notice = "";
+    private string CreateName = "";
+    private string CreateDescription = "";
+    private string CreateError = "";
     private List<OrganizationSummary> VisibleOrganizations => OrganizationItems
         .Where(organization => ShowArchived ? !organization.IsActive : organization.IsActive)
         .ToList();
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task OpenCreateModalAsync()
+    {
+        if (Api.IsAdministrator) return;
+        ShowCreateModal = true;
+        EntitlementLoading = true;
+        CreateError = "";
+        try { IsPro = (await Api.GetMySubscriptionEntitlementsAsync()).IsPro; }
+        catch (Exception exception) { CreateError = exception.Message; }
+        finally { EntitlementLoading = false; }
+    }
+
+    private void CloseCreateModal()
+    {
+        if (Creating) return;
+        ShowCreateModal = false;
+    }
+
+    private async Task CreateOrganizationAsync()
+    {
+        if (Creating || !IsPro || string.IsNullOrWhiteSpace(CreateName)) return;
+        Creating = true;
+        CreateError = "";
+        try
+        {
+            var organization = await Api.CreateSelfServiceOrganizationAsync(CreateName, CreateDescription);
+            ShowCreateModal = false;
+            Navigation.NavigateTo($"/manage-organization-applications?organizationId={organization.Id}");
+        }
+        catch (Exception exception) { CreateError = exception.Message; }
+        finally { Creating = false; }
+    }
 
     private async Task LoadAsync()
     {

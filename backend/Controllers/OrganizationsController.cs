@@ -27,7 +27,7 @@ public sealed class OrganizationsController(
         if (!TryGetUserId(out var userId))
             return Unauthorized();
         if (!await HasOrganizationAccessAsync(userId, cancellationToken))
-            return ProRequired();
+            return Ok(Array.Empty<OrganizationSummary>());
 
         var isAdmin = IsPlatformAdmin();
         var organizations = await dbContext.Organizations.AsNoTracking()
