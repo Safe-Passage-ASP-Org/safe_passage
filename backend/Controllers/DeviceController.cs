@@ -83,18 +83,28 @@ public sealed class DeviceController(
         return ToProblem(result.Failure);
     }
 
-    /// <summary>Requests administrator approval to replace a lost or mismatched key on an existing device.</summary>
+    /// <summary>Sends an email verification code to authorize replacing a lost or mismatched device key.</summary>
     [AllowAnonymous]
     [HttpPost("recover-signing-key")]
-    [ProducesResponseType<DeviceResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DeviceRecoveryCodeResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<DeviceResponse>> RecoverSigningKey(
+    public async Task<ActionResult<DeviceRecoveryCodeResponse>> RecoverSigningKey(
         [FromBody] PendingDeviceRegistrationRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await pendingDeviceRegistration.RecoverSigningKeyAsync(request, cancellationToken);
+        DeviceManagementResult<DeviceRecoveryCodeResponse>? result;
+        try
+        {
+            result = await pendingDeviceRegistration.RecoverSigningKeyAsync(request, cancellationToken);
+        }
+        catch (EmailDeliveryException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Email verification unavailable",
+                detail: "The verification email could not be sent. Wait a moment and try again.");
+        }
         if (result is null)
             return Problem(statusCode: StatusCodes.Status401Unauthorized,
                 title: "Sign-in verification failed",
@@ -103,7 +113,26 @@ public sealed class DeviceController(
         if (result.Failure == DeviceManagementFailure.None)
             return Accepted(result.Response);
 
-        return ToProblem(result.Failure);
+        return ToProblem(result);
+    }
+
+    /// <summary>Confirms a device signing-key recovery with the one-time code sent to the account email.</summary>
+    [AllowAnonymous]
+    [HttpPost("recover-signing-key/confirm")]
+    [ProducesResponseType<DeviceResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<DeviceResponse>> ConfirmSigningKeyRecovery(
+        [FromBody] ConfirmDeviceRecoveryRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await pendingDeviceRegistration.ConfirmSigningKeyRecoveryAsync(request, cancellationToken);
+        if (result is null)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Verification failed", detail: "The verification code is invalid or expired.");
+
+        return result.Failure == DeviceManagementFailure.None
+            ? Ok(result.Response)
+            : ToProblem(result);
     }
 
     /// <summary>Lists registered devices for the user (or all devices for administrators).</summary>
@@ -279,6 +308,10 @@ public sealed class DeviceController(
             DeviceManagementFailure.NotFound => (StatusCodes.Status404NotFound, "Device not found", "The requested device does not exist."),
             DeviceManagementFailure.PostureNonCompliant => (StatusCodes.Status403Forbidden, "Device posture non-compliant", detailOverride ?? "The device does not meet the enforced security posture policy."),
             DeviceManagementFailure.PlanLimitReached => (StatusCodes.Status403Forbidden, "Pro plan required", detailOverride ?? "Upgrade to Pro to add another trusted device."),
+            DeviceManagementFailure.EmailUnverified => (StatusCodes.Status403Forbidden, "Email verification required", detailOverride ?? "Verify your account email before device recovery."),
+            DeviceManagementFailure.RecoveryCodeInvalid => (StatusCodes.Status400BadRequest, "Invalid verification code", detailOverride ?? "The verification code is invalid or expired."),
+            DeviceManagementFailure.RecoveryCodeThrottled => (StatusCodes.Status429TooManyRequests, "Wait before requesting another code", detailOverride ?? "A verification code was sent recently."),
+            DeviceManagementFailure.RecoveryCodeRequired => (StatusCodes.Status409Conflict, "Email verification required", detailOverride ?? "Confirm the replacement key using the account email verification code."),
             _ => (StatusCodes.Status500InternalServerError, "Device operation failed", "The device operation could not be completed.")
         };
 

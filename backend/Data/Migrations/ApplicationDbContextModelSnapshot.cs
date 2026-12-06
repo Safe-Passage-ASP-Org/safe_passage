@@ -354,6 +354,21 @@ namespace SafePassage.Api.Data.Migrations
                     b.ToTable("BackupEmailVerificationTokens");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.DeviceSigningKeyRecoveryToken", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT");
+                    b.Property<string>("DeviceId").IsRequired().HasMaxLength(256).HasColumnType("TEXT");
+                    b.Property<DateTimeOffset>("ExpiresAt").HasColumnType("TEXT");
+                    b.Property<int>("FailedAttempts").ValueGeneratedOnAdd().HasColumnType("INTEGER").HasDefaultValue(0);
+                    b.Property<string>("OtpHash").IsRequired().HasMaxLength(512).HasColumnType("TEXT");
+                    b.Property<DateTimeOffset?>("UsedAt").HasColumnType("TEXT");
+                    b.Property<Guid>("UserId").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("UserId", "DeviceId", "ExpiresAt");
+                    b.ToTable("DeviceSigningKeyRecoveryTokens");
+                });
+
             modelBuilder.Entity("SafePassage.Api.Models.ActivityLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1062,6 +1077,15 @@ namespace SafePassage.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("SafePassage.Api.Models.AdminEmailChangeToken", b =>
+                {
+                    b.HasOne("SafePassage.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.DeviceSigningKeyRecoveryToken", b =>
                 {
                     b.HasOne("SafePassage.Api.Models.User", null)
                         .WithMany()

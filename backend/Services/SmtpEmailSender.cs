@@ -83,6 +83,14 @@ public interface IActivationEmailSender
         int lifetimeMinutes,
         bool isAdminLogin,
         CancellationToken cancellationToken);
+    Task SendDeviceRecoveryVerificationAsync(
+        string email,
+        string username,
+        string deviceName,
+        string otpCode,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken) =>
+        SendSignInOtpAsync(email, username, otpCode, lifetimeMinutes, false, cancellationToken);
 }
 
 public sealed class SmtpEmailSender(IOptions<SmtpOptions> options, string? logoUrl = null)
@@ -546,6 +554,57 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options, string? logoU
         catch (InvalidOperationException exception) { throw new EmailDeliveryException("The SMTP client could not send the OTP email.", exception); }
         catch (ArgumentException exception) { throw new EmailDeliveryException("The SMTP configuration contains an invalid address or host.", exception); }
     }
+
+    public async Task SendDeviceRecoveryVerificationAsync(
+        string email,
+        string username,
+        string deviceName,
+        string otpCode,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (string.IsNullOrWhiteSpace(settings.Host)
+            || settings.Port is < 1 or > 65535
+            || string.IsNullOrWhiteSpace(settings.FromAddress))
+            throw new EmailDeliveryException("SMTP is not configured to send device recovery verification emails.");
+
+        var subject = "Approve Safe Passage mobile device recovery";
+        var body = FormatDeviceRecoveryVerificationBody(username, deviceName, otpCode, lifetimeMinutes);
+        try
+        {
+            using var message = new MailMessage
+            {
+                From = string.IsNullOrWhiteSpace(settings.FromName)
+                    ? new MailAddress(settings.FromAddress)
+                    : new MailAddress(settings.FromAddress, settings.FromName),
+                Subject = subject,
+                Body = body,
+                IsBodyHtml = false
+            };
+            AddAlternateViews(message, body, FormatBrandedHtmlBody(subject, body, logoUrl));
+            message.To.Add(new MailAddress(email));
+            using var client = new SmtpClient(settings.Host, settings.Port)
+            {
+                EnableSsl = settings.EnableSsl,
+                Timeout = 15000
+            };
+            if (!string.IsNullOrWhiteSpace(settings.Username))
+                client.Credentials = new NetworkCredential(settings.Username, settings.Password);
+            await client.SendMailAsync(message, cancellationToken);
+        }
+        catch (SmtpException exception) { throw new EmailDeliveryException("The SMTP server could not deliver the device recovery verification.", exception); }
+        catch (FormatException exception) { throw new EmailDeliveryException("The device recovery recipient address is invalid.", exception); }
+        catch (InvalidOperationException exception) { throw new EmailDeliveryException("The SMTP client could not send the device recovery verification.", exception); }
+        catch (ArgumentException exception) { throw new EmailDeliveryException("The SMTP configuration contains an invalid address or host.", exception); }
+    }
+
+    public static string FormatDeviceRecoveryVerificationBody(
+        string username, string deviceName, string otpCode, int lifetimeMinutes) =>
+        $"Hello {username},\n\n"
+        + $"A request was made to set up or recover the Safe Passage mobile approval key for {deviceName}.\n\n"
+        + $"Enter this 6-digit code in the Safe Passage mobile app to approve the request:\n\n    {otpCode}\n\n"
+        + $"The code expires in {lifetimeMinutes} minutes and can only be used once. If you did not make this request, ignore this email and review your account devices.";
 
     public static string FormatOtpBody(string username, string otpCode, int lifetimeMinutes, bool isAdminLogin)
     {

@@ -192,6 +192,36 @@ public sealed class HttpApiActivationEmailSender(
             email, username, otpCode, lifetimeMinutes, isAdminLogin, cancellationToken);
     }
 
+    public async Task SendDeviceRecoveryVerificationAsync(
+        string email,
+        string username,
+        string deviceName,
+        string otpCode,
+        int lifetimeMinutes,
+        CancellationToken cancellationToken)
+    {
+        const string subject = "Approve Safe Passage mobile device recovery";
+        var body = SmtpEmailSender.FormatDeviceRecoveryVerificationBody(username, deviceName, otpCode, lifetimeMinutes);
+        var htmlBody = SmtpEmailSender.FormatBrandedHtmlBody(subject, body, ResolveLogoUrl());
+
+        var brevoApiKey = configuration["Brevo:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(brevoApiKey))
+        {
+            await SendViaBrevoAsync(brevoApiKey, email, username, subject, body, cancellationToken, htmlBody);
+            return;
+        }
+
+        var resendApiKey = configuration["Resend:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(resendApiKey))
+        {
+            await SendViaResendAsync(resendApiKey, email, subject, body, cancellationToken, htmlBody);
+            return;
+        }
+
+        await new SmtpEmailSender(smtpOptions, ResolveLogoUrl())
+            .SendDeviceRecoveryVerificationAsync(email, username, deviceName, otpCode, lifetimeMinutes, cancellationToken);
+    }
+
     public async Task SendAdminOtpExpirationNoticeAsync(
         string email,
         string username,

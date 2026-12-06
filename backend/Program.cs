@@ -823,6 +823,18 @@ using (var scope = app.Services.CreateScope())
                     ON "UserApplicationShortcuts" ("UserId", "Name");
                 CREATE INDEX IF NOT EXISTS "IX_UserApplicationShortcuts_UserId_CreatedAt"
                     ON "UserApplicationShortcuts" ("UserId", "CreatedAt");
+                CREATE TABLE IF NOT EXISTS "DeviceSigningKeyRecoveryTokens" (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,
+                    "DeviceId" character varying(256) NOT NULL,
+                    "OtpHash" character varying(512) NOT NULL,
+                    "FailedAttempts" integer NOT NULL DEFAULT 0,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    "ExpiresAt" timestamp with time zone NOT NULL,
+                    "UsedAt" timestamp with time zone NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_DeviceSigningKeyRecoveryTokens_UserId_DeviceId_ExpiresAt"
+                    ON "DeviceSigningKeyRecoveryTokens" ("UserId", "DeviceId", "ExpiresAt");
                 ALTER TABLE "Users"
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyHash" character varying(64) NULL,
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyEncrypted" character varying(256) NULL,

@@ -12,6 +12,9 @@ export default function DeviceEnrollmentScreen({ navigation }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [setupResult, setSetupResult] = useState(null);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryDeviceId, setRecoveryDeviceId] = useState('');
 
   const enroll = async () => {
     if (!username.trim() || !password) { setError('Enter your username and password.'); return; }
@@ -62,7 +65,9 @@ export default function DeviceEnrollmentScreen({ navigation }) {
         });
         const recoveryData = await recoveryResponse.json().catch(() => ({}));
         if (!recoveryResponse.ok) throw new Error(recoveryData.detail ?? recoveryData.title ?? 'Could not submit the device recovery request.');
-        setSetupResult('recovery-pending');
+        setRecoveryEmail(recoveryData.maskedEmail ?? 'your account email');
+        setRecoveryDeviceId(telemetry.deviceId);
+        setSetupResult('recovery-email');
         setPassword('');
         return;
       }
@@ -78,23 +83,55 @@ export default function DeviceEnrollmentScreen({ navigation }) {
     } finally { setBusy(false); }
   };
 
+  const confirmRecovery = async () => {
+    if (!/^\d{6}$/.test(recoveryCode)) { setError('Enter the 6-digit code sent to your email.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${BASE_URL}/api/devices/recover-signing-key/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getApplicationHeaders(recoveryDeviceId) },
+        body: JSON.stringify({ username: username.trim(), deviceId: recoveryDeviceId, code: recoveryCode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail ?? data.title ?? 'Could not verify the email code.');
+      setSetupResult('recovery-complete');
+      setRecoveryCode('');
+    } catch (exception) {
+      setError(exception.message ?? 'Could not verify the email code.');
+    } finally { setBusy(false); }
+  };
+
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.card}>
-        {setupResult ? <Text style={styles.title}>{setupResult === 'registered' ? 'Device registered' : 'Approval requested'}</Text> : <Text style={styles.title}>Set up this phone</Text>}
+        {setupResult ? <Text style={styles.title}>{setupResult === 'registered' ? 'Device registered' : setupResult === 'recovery-email' ? 'Verify your email' : 'Device setup complete'}</Text> : <Text style={styles.title}>Set up this phone</Text>}
         {setupResult ? (
           <>
             <Text style={styles.description}>
               {setupResult === 'registered'
                 ? 'This phone is now trusted. Return to sign in to complete login. A security alert was added to your web Notifications and mobile Activity. If this was not you, disable the device in My Devices and change your password.'
-                : 'Your signing-key recovery request has been sent to an administrator. Once approved, return to Login and sign in again.'}
+                : setupResult === 'recovery-email'
+                  ? `Enter the 6-digit verification code we sent to ${recoveryEmail}. This code expires in 10 minutes.`
+                  : 'Your mobile approval setup is complete. Return to sign in to continue.'}
             </Text>
-            <TouchableOpacity style={styles.button} onPress={() => navigation.replace('Login')}>
-              <Text style={styles.buttonText}>Back to sign in</Text>
-            </TouchableOpacity>
+            {setupResult === 'recovery-email' ? (
+              <>
+                <Text style={styles.label}>Email verification code</Text>
+                <TextInput style={styles.input} value={recoveryCode} onChangeText={value => setRecoveryCode(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!busy} />
+                {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                <TouchableOpacity style={[styles.button, busy && styles.disabled]} onPress={confirmRecovery} disabled={busy}>
+                  {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Verify code</Text>}
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity style={styles.button} onPress={() => navigation.replace('Login')}>
+                <Text style={styles.buttonText}>Back to sign in</Text>
+              </TouchableOpacity>
+            )}
           </>
         ) : <>
-        <Text style={styles.description}>Sign in with your Safe Passage account to link this phone for MFA approvals. A new phone is trusted after your credentials and device security checks pass, and a security alert is sent to your account. Replacing a phone with an unrecognized signing key still requires administrator review.</Text>
+        <Text style={styles.description}>Sign in with your Safe Passage account to link this phone for MFA approvals. A new phone is trusted after your credentials and device security checks pass. Replacing a phone with an unrecognized signing key requires a one-time code sent to your verified account email.</Text>
         <Text style={styles.label}>Email or username</Text>
         <TextInput style={styles.input} autoCapitalize="none" autoCorrect={false} value={username} onChangeText={setUsername} editable={!busy} />
         <Text style={styles.label}>Password</Text>

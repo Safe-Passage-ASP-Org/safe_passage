@@ -13,6 +13,7 @@ public sealed class ApplicationDbContext(
     public DbSet<AdminLoginToken> AdminLoginTokens => Set<AdminLoginToken>();
     public DbSet<AdminEmailChangeToken> AdminEmailChangeTokens => Set<AdminEmailChangeToken>();
     public DbSet<BackupEmailVerificationToken> BackupEmailVerificationTokens => Set<BackupEmailVerificationToken>();
+    public DbSet<DeviceSigningKeyRecoveryToken> DeviceSigningKeyRecoveryTokens => Set<DeviceSigningKeyRecoveryToken>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationMembership> OrganizationMemberships => Set<OrganizationMembership>();
@@ -312,6 +313,16 @@ public sealed class ApplicationDbContext(
             entity.Property(token => token.NewEmail).HasMaxLength(320).IsRequired();
             entity.Property(token => token.TokenHash).HasMaxLength(64).IsRequired();
             entity.Property(token => token.OtpHash).HasMaxLength(64).IsRequired();
+            entity.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeviceSigningKeyRecoveryToken>(entity =>
+        {
+            entity.HasKey(token => token.Id);
+            entity.HasIndex(token => new { token.UserId, token.DeviceId, token.ExpiresAt });
+            entity.Property(token => token.DeviceId).HasMaxLength(256).IsRequired();
+            entity.Property(token => token.OtpHash).HasMaxLength(512).IsRequired();
+            entity.Property(token => token.FailedAttempts).HasDefaultValue(0);
             entity.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

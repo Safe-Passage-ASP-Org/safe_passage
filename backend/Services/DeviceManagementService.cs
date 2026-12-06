@@ -14,7 +14,11 @@ public enum DeviceManagementFailure
     InvalidSigningKey,
     SigningKeyAlreadyRegistered,
     PostureNonCompliant,
-    PlanLimitReached
+    PlanLimitReached,
+    EmailUnverified,
+    RecoveryCodeInvalid,
+    RecoveryCodeThrottled,
+    RecoveryCodeRequired
 }
 
 public sealed record DeviceManagementResult<T>(T? Response, DeviceManagementFailure Failure, string? Detail = null)
@@ -31,6 +35,7 @@ public interface IDeviceManagementService
     Task<DeviceManagementResult<DeviceResponse>> UpdatePostureAsync(Guid userId, DevicePostureUpdateRequest request, CancellationToken cancellationToken);
     Task<DeviceManagementResult<DeviceResponse>> EnrollSigningKeyAsync(Guid userId, DeviceSigningKeyRequest request, CancellationToken cancellationToken);
     Task<DeviceManagementResult<DeviceResponse>> RequestSigningKeyRecoveryAsync(Guid userId, DeviceSigningKeyRequest request, CancellationToken cancellationToken);
+    Task<DeviceManagementResult<DeviceResponse>> CompleteSigningKeyRecoveryAsync(Guid userId, string deviceId, CancellationToken cancellationToken);
     Task<DeviceManagementResult<DeviceResponse>> TrustAsync(Guid id, Guid actorId, CancellationToken cancellationToken);
     Task<DeviceManagementResult<DeviceResponse>> RevokeAsync(Guid id, Guid actorId, CancellationToken cancellationToken);
 }
@@ -231,10 +236,43 @@ public sealed class DeviceManagementService(
         if (!MfaApprovalSignature.IsValidPublicKey(request.SigningPublicKey))
             return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.InvalidSigningKey);
 
+        if (request.Posture is not null)
+        {
+            device.ScreenLockEnabled = request.Posture.ScreenLockEnabled;
+            device.IsRootedOrJailbroken = request.Posture.IsRootedOrJailbroken;
+            device.PostureUpdatedAt = DateTimeOffset.UtcNow;
+        }
         device.PendingSigningPublicKey = request.SigningPublicKey;
-        device.Status = DeviceStatus.PendingApproval;
-        device.TrustStatus = DeviceTrustStatus.Untrusted;
-        AddActivity(userId, "Device Signing Key Recovery Requested", device.DeviceId, ActivityLogStatus.Success);
+        AddActivity(userId, userId, device.DeviceId, "Device Signing Key Recovery Requested", device.DeviceName, ActivityLogStatus.Success, "Verification code sent to the account email address");
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return DeviceManagementResult<DeviceResponse>.Success(ToResponse(device));
+    }
+
+    public async Task<DeviceManagementResult<DeviceResponse>> CompleteSigningKeyRecoveryAsync(
+        Guid userId,
+        string deviceId,
+        CancellationToken cancellationToken)
+    {
+        var device = await dbContext.Devices.SingleOrDefaultAsync(candidate =>
+            candidate.UserId == userId
+            && candidate.DeviceId == deviceId
+            && candidate.PendingSigningPublicKey != null
+            && candidate.PendingSigningPublicKey != "", cancellationToken);
+        if (device is null)
+            return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.NotFound);
+
+        var evaluator = policyEvaluator ?? new SecurityPolicyEvaluator(dbContext);
+        var policy = await evaluator.EvaluateAsync(cancellationToken);
+        var postureResult = DevicePostureEvaluator.Evaluate(device, policy);
+        if (!postureResult.IsCompliant)
+            return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.PostureNonCompliant, postureResult.FailureReason);
+
+        device.SigningPublicKey = device.PendingSigningPublicKey;
+        device.PendingSigningPublicKey = null;
+        device.Status = DeviceStatus.Active;
+        device.TrustStatus = DeviceTrustStatus.Trusted;
+        device.LastActiveDate = DateTimeOffset.UtcNow;
+        AddActivity(userId, userId, device.DeviceId, "Device Signing Key Recovery Approved", device.DeviceName, ActivityLogStatus.Success, "Replacement key verified using the account email address");
         await dbContext.SaveChangesAsync(cancellationToken);
         return DeviceManagementResult<DeviceResponse>.Success(ToResponse(device));
     }
@@ -247,6 +285,10 @@ public sealed class DeviceManagementService(
         var device = await dbContext.Devices.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (device is null)
             return DeviceManagementResult<DeviceResponse>.Failed(DeviceManagementFailure.NotFound);
+        if (!string.IsNullOrWhiteSpace(device.PendingSigningPublicKey))
+            return DeviceManagementResult<DeviceResponse>.Failed(
+                DeviceManagementFailure.RecoveryCodeRequired,
+                "Replacement signing keys must be confirmed using the account email verification code.");
 
         var evaluator = policyEvaluator ?? new SecurityPolicyEvaluator(dbContext);
         var policy = await evaluator.EvaluateAsync(cancellationToken);

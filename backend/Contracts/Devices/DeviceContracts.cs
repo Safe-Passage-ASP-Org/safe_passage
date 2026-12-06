@@ -67,6 +67,17 @@ public sealed record DeviceSigningKeyRequest
 
     [Required, StringLength(128, MinimumLength = 88)]
     public required string SigningPublicKey { get; init; }
+
+    public DevicePostureRequest? Posture { get; init; }
+}
+
+public sealed record DeviceRecoveryCodeResponse(string MaskedEmail, DateTimeOffset ExpiresAt);
+
+public sealed record ConfirmDeviceRecoveryRequest
+{
+    [Required, StringLength(320, MinimumLength = 1)] public required string Username { get; init; }
+    [Required, StringLength(256, MinimumLength = 1)] public required string DeviceId { get; init; }
+    [Required, StringLength(6, MinimumLength = 6)] public required string Code { get; init; }
 }
 
 /// <summary>Device data returned to an authorized API client.</summary>
