@@ -322,6 +322,7 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
 
   let token = body.accessToken || '';
   if (body.mfaRequired && body.sessionToken) {
+    chrome.runtime.sendMessage({ type: 'LOGIN_APPROVAL_PENDING' }, () => void chrome.runtime.lastError);
     token = await waitForMfaApproval(base, body.sessionToken);
   }
 

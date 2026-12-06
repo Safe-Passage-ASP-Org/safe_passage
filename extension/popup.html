@@ -15,10 +15,7 @@
     .status { font-size: 12px; margin: 6px 0; color: #939aa3; }
     .site-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #262a30; }
     .site-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .site-section { margin-top: 15px; padding: 12px; border: 1px solid #26352f; border-radius: 9px; background: #111a17; }
-    .site-section h2 { margin-top: 0; }
     .site-label { display: block; margin: 11px 0 6px; color: #aab4bf; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    .site-domain { display: block; overflow: hidden; padding: 10px 11px; border-radius: 8px; background: #171a1e; color: #e6e8eb; text-overflow: ellipsis; white-space: nowrap; }
     .password-field { display: flex; gap: 6px; align-items: stretch; }
     .password-field input { min-width: 0; flex: 1; }
     .password-toggle { width: auto; min-width: 48px; margin-bottom: 8px; padding: 0 10px; background: #171a1e; }
@@ -28,6 +25,11 @@
     .upgrade-prompt p { margin: 0 0 8px; color: #c4cce0; line-height: 1.45; }
     .upgrade-prompt a { color: #9ab6ff; font-weight: 600; }
     .hidden { display: none; }
+    .login-pending { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 13px; padding: 24px; box-sizing: border-box; background: #111315; text-align: center; }
+    .login-pending strong { color: #e6e8eb; font-size: 15px; }
+    .login-pending p { max-width: 300px; margin: 0; color: #aab4bf; line-height: 1.5; }
+    .login-spinner { width: 28px; height: 28px; border: 3px solid #39414b; border-top-color: #7da2ff; border-radius: 50%; animation: login-spin .8s linear infinite; }
+    @keyframes login-spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -46,18 +48,17 @@
     </div>
   </div>
 
+  <div id="loginPending" class="login-pending hidden" role="status" aria-live="polite">
+    <span class="login-spinner" aria-hidden="true"></span>
+    <strong id="loginPendingTitle">Waiting for mobile approval</strong>
+    <p id="loginPendingMessage">Approve this Safe Passage sign-in on your trusted mobile device. This panel will continue automatically.</p>
+  </div>
+
   <div id="signedInView" class="hidden">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <span id="userLabel" style="font-weight:600;"></span>
       <button id="logoutBtn" type="button" class="secondary" style="width:auto;padding:4px 10px;">Sign out</button>
     </div>
-
-    <section class="site-section">
-      <h2>Safe Passage Approval</h2>
-      <p class="approval-copy">Request mobile approval for this site's sign-in. Choose another sign-in method on the website lock screen.</p>
-      <span id="currentSiteLabel" class="site-domain">Open a website to continue</span>
-      <button id="autofillTabBtn" type="button" style="margin-top:10px;">Request mobile approval</button>
-    </section>
 
     <h2 class="section-title">Add Credential for This Site</h2>
     <label class="site-label" for="siteName">Label</label>

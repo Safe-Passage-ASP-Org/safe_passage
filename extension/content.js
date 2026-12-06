@@ -99,7 +99,7 @@
   function updateGateActions() {
     if (!gateButton || !gateSecretKeyButton) return;
     const enabled = Boolean(site && signedIn && !site.lockedByPlan && site.isVerified !== false && !busy);
-    gateButton.textContent = signedIn ? 'Send Mobile Approval Request' : 'Sign in to Safe Passage first';
+    gateButton.textContent = signedIn ? 'Approve with Mobile' : 'Sign in to Safe Passage first';
     gateButton.disabled = !enabled;
     gateSecretKeyButton.disabled = !enabled;
     gateSecretKeySubmit.disabled = !enabled;
@@ -130,14 +130,14 @@
     gateStatus.setAttribute('role', 'status');
     gateStatus.style.cssText = 'min-height:24px;margin:15px 0;color:#344054;font-size:13px;';
     const methodLabel = document.createElement('p');
-    methodLabel.textContent = 'Choose a sign-in method';
+    methodLabel.textContent = 'Choose an approval method';
     methodLabel.style.cssText = 'margin:14px 0 7px;font-size:13px;font-weight:700;color:#344054;';
     gateButton = document.createElement('button');
     gateButton.type = 'button';
     gateButton.style.cssText = 'width:100%;border:0;border-radius:8px;padding:12px;background:#3457d5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
     gateSecretKeyButton = document.createElement('button');
     gateSecretKeyButton.type = 'button';
-    gateSecretKeyButton.textContent = 'Enter Secret Key';
+    gateSecretKeyButton.textContent = 'Approve with Account Secret Key';
     gateSecretKeyButton.style.cssText = 'width:100%;margin-top:8px;border:1px solid #ccd4e2;border-radius:8px;padding:11px;background:#fff;color:#344054;font-size:14px;font-weight:700;cursor:pointer;';
     gateSecretKeyPanel = document.createElement('div');
     gateSecretKeyPanel.style.cssText = 'display:none;margin-top:8px;text-align:left;';
@@ -152,7 +152,7 @@
     secretKeyHint.style.cssText = 'margin:6px 0;color:#667085;font-size:12px;';
     gateSecretKeySubmit = document.createElement('button');
     gateSecretKeySubmit.type = 'button';
-    gateSecretKeySubmit.textContent = 'Continue with Secret Key';
+    gateSecretKeySubmit.textContent = 'Approve with Account Secret Key';
     gateSecretKeySubmit.style.cssText = 'width:100%;margin-top:7px;border:0;border-radius:8px;padding:11px;background:#3457d5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
     gateSecretKeyPanel.append(gateSecretKeyInput, secretKeyHint, gateSecretKeySubmit);
     gateCancelButton = document.createElement('button');
@@ -284,7 +284,7 @@
       gateButton.textContent = 'Waiting for mobile approval…';
       reportStatus('Approve this sign-in on your trusted Safe Passage device.');
     } else {
-      gateSecretKeySubmit.textContent = 'Checking Secret Key…';
+      gateSecretKeySubmit.textContent = 'Checking Account Secret Key…';
       reportStatus('Validating your account secret key…');
     }
     try {
@@ -317,7 +317,7 @@
       cancelRequested = false;
     } finally {
       gateSecretKeyInput.value = '';
-      gateSecretKeySubmit.textContent = 'Continue with Secret Key';
+      gateSecretKeySubmit.textContent = 'Approve with Account Secret Key';
       busy = false;
       updateGateActions();
     }

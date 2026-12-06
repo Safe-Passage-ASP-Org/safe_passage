@@ -13,11 +13,13 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
 });
 chrome.windows.onFocusChanged.addListener(() => refresh());
 chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'LOGIN_APPROVAL_PENDING') {
+    document.getElementById('loginPendingTitle').textContent = 'Waiting for mobile approval';
+    document.getElementById('loginPendingMessage').textContent = 'Approve this Safe Passage sign-in on your trusted mobile device. This panel will continue automatically.';
+  }
   if (message.type === 'SITE_GATE_STATUS_UPDATE') {
     getActiveTab().then((tab) => {
       if (tab?.id !== message.tabId) return;
-      const label = document.getElementById('currentSiteLabel');
-      if (label && message.siteName) label.textContent = message.siteName;
       const status = document.getElementById('statusMsg');
       if (status) status.textContent = message.status;
     });
@@ -58,12 +60,9 @@ async function refresh() {
   if (tab?.url && tab.url.startsWith('http')) {
     const parsed = new URL(tab.url);
     document.getElementById('siteOrigin').value = parsed.origin;
-    document.getElementById('currentSiteLabel').textContent = parsed.hostname;
     if (!document.getElementById('siteName').value) {
       document.getElementById('siteName').value = parsed.hostname;
     }
-  } else {
-    document.getElementById('currentSiteLabel').textContent = 'Open an http/https website to continue';
   }
 
   const list = document.getElementById('sitesList');
@@ -105,6 +104,10 @@ async function refresh() {
 async function signInToExtension() {
   const btn = document.getElementById('loginBtn');
   const statusMsg = document.getElementById('statusMsg');
+  const loginView = document.getElementById('loginView');
+  const loginPending = document.getElementById('loginPending');
+  const pendingTitle = document.getElementById('loginPendingTitle');
+  const pendingMessage = document.getElementById('loginPendingMessage');
   const username = document.getElementById('loginUser').value.trim();
   const password = document.getElementById('loginPass').value;
   if (!username || !password) {
@@ -112,7 +115,11 @@ async function signInToExtension() {
     return;
   }
   btn.disabled = true;
-  statusMsg.textContent = 'Signing in and sending a mobile approval request...';
+  loginView.classList.add('hidden');
+  loginPending.classList.remove('hidden');
+  pendingTitle.textContent = 'Signing in to Safe Passage';
+  pendingMessage.textContent = 'Sending your sign-in request. Keep this panel open.';
+  statusMsg.textContent = 'Signing in...';
 
   const res = await send({
     type: 'LOGIN',
@@ -123,10 +130,13 @@ async function signInToExtension() {
 
   btn.disabled = false;
   if (!res?.ok) {
+    loginPending.classList.add('hidden');
+    loginView.classList.remove('hidden');
     statusMsg.textContent = res?.error || 'Login failed';
     document.getElementById('upgradePrompt').classList.toggle('hidden', !res?.proRequired);
     return;
   }
+  loginPending.classList.add('hidden');
   document.getElementById('loginPass').value = '';
   await refresh();
   const tab = await getActiveTab();
@@ -177,29 +187,6 @@ document.getElementById('saveSiteBtn').addEventListener('click', async () => {
   statusMsg.textContent = res?.ok
     ? `Saved ${name}. It is synced with My Applications and is ready for mobile-approved sign-in.`
     : (res?.error || 'Failed to save site');
-});
-
-document.getElementById('autofillTabBtn').addEventListener('click', async () => {
-  const statusMsg = document.getElementById('statusMsg');
-  const tab = await getActiveTab();
-  if (!tab?.url || !tab.url.startsWith('http')) {
-    statusMsg.textContent = 'Open an http/https site first.';
-    return;
-  }
-  const origin = new URL(tab.url).origin;
-  statusMsg.textContent = 'Verifying Safe Passage access...';
-  const creds = await send({ type: 'AUTHENTICATE_AND_GET_CREDENTIALS', origin, pageUrl: tab.url });
-  if (!creds?.ok) {
-    statusMsg.textContent = creds?.error || 'Access denied';
-    return;
-  }
-  if (creds.approvalOnly) {
-    statusMsg.textContent = `Mobile approval approved for ${creds.siteName || document.getElementById('currentSiteLabel').textContent}. Complete sign-in on the site.`;
-    return;
-  }
-  chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL_NOW', username: creds.username, password: creds.password, totpCode: creds.totpCode }, (fillRes) => {
-    statusMsg.textContent = fillRes?.ok ? 'Autofilled current tab.' : (fillRes?.error || 'Could not autofill page.');
-  });
 });
 
 refresh();
