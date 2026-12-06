@@ -197,8 +197,6 @@ public sealed class OrganizationsController(
             return Conflict(new { message = "That value matches multiple active accounts. Use a unique email address." });
         if (user is null)
             return NotFound(new { message = "No active account matched that username or email address." });
-        if (!await HasOrganizationEntitlementAsync(user.UserId, cancellationToken))
-            return ProRequired("Organization members must have an active Pro subscription.");
         return Ok(user);
     }
 
@@ -227,14 +225,7 @@ public sealed class OrganizationsController(
             excludePlatformAdmins: true,
             cancellationToken,
             organizationId);
-        var eligible = new List<OrganizationUserLookupResponse>(suggestions.Count);
-        foreach (var suggestion in suggestions)
-        {
-            if (await HasOrganizationEntitlementAsync(suggestion.UserId, cancellationToken))
-                eligible.Add(suggestion);
-            if (eligible.Count == 8) break;
-        }
-        return Ok(eligible);
+        return Ok(suggestions.Take(8).ToList());
     }
 
     [HttpPost]
@@ -326,8 +317,6 @@ public sealed class OrganizationsController(
         var userExists = await dbContext.Users.AnyAsync(user => user.Id == request.UserId && user.IsActive, cancellationToken);
         if (!userExists)
             return NotFound(new { message = "The selected active user could not be found." });
-        if (!await HasOrganizationEntitlementAsync(request.UserId, cancellationToken))
-            return ProRequired("Organization members must have an active Pro subscription.");
 
         var membership = await dbContext.OrganizationMemberships
             .SingleOrDefaultAsync(candidate => candidate.OrganizationId == organizationId
@@ -767,8 +756,19 @@ public sealed class OrganizationsController(
     private bool IsPlatformAdmin() =>
         User.IsInRole("Admin") || User.IsInRole("Administrator") || User.IsInRole("Super Admin");
 
-    private async Task<bool> HasOrganizationAccessAsync(Guid userId, CancellationToken cancellationToken) =>
-        IsPlatformAdmin() || await HasOrganizationEntitlementAsync(userId, cancellationToken);
+    private async Task<bool> HasOrganizationAccessAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (IsPlatformAdmin() || await HasOrganizationEntitlementAsync(userId, cancellationToken))
+            return true;
+
+        // A Pro Organization can invite active Free users. Membership grants access
+        // to that Organization without requiring each member to buy an individual plan.
+        return await dbContext.OrganizationMemberships.AsNoTracking().AnyAsync(membership =>
+            membership.UserId == userId
+            && membership.Organization.IsActive
+            && (membership.Status == OrganizationMembershipStatus.Active
+                || membership.Status == OrganizationMembershipStatus.Invited), cancellationToken);
+    }
 
     private async Task<bool> HasOrganizationEntitlementAsync(Guid userId, CancellationToken cancellationToken)
     {

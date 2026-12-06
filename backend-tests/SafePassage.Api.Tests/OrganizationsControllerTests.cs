@@ -91,7 +91,7 @@ public sealed class OrganizationsControllerTests
     }
 
     [Fact]
-    public async Task ProOwnerCannotInviteFreeAccountToOrganization()
+    public async Task ProOwnerCanFindAndInviteFreeAccountToOrganization()
     {
         await using var database = await CreateDatabaseAsync();
         var owner = NewUser("owner");
@@ -103,14 +103,31 @@ public sealed class OrganizationsControllerTests
             organization, owner, OrganizationMembershipRole.Owner, OrganizationMembershipStatus.Active));
         await database.SaveChangesAsync();
 
-        var result = await CreateController(database, owner.Id, freeUserId: freeUser.Id).InviteMember(
+        var ownerController = CreateController(database, owner.Id, freeUserId: freeUser.Id);
+        var suggestions = await ownerController.SuggestInvitees(
+            organization.Id, freeUser.Username, CancellationToken.None);
+        var matches = Assert.IsAssignableFrom<IReadOnlyList<OrganizationsController.OrganizationUserLookupResponse>>(
+            Assert.IsType<OkObjectResult>(suggestions.Result).Value);
+        Assert.Contains(matches, match => match.UserId == freeUser.Id);
+
+        var lookup = await ownerController.LookupInvitee(
+            organization.Id,
+            new OrganizationsController.LookupOrganizationUserRequest(freeUser.Email),
+            CancellationToken.None);
+        Assert.Equal(freeUser.Id, Assert.IsType<OrganizationsController.OrganizationUserLookupResponse>(
+            Assert.IsType<OkObjectResult>(lookup.Result).Value).UserId);
+
+        var result = await ownerController.InviteMember(
             organization.Id,
             new OrganizationsController.InviteOrganizationMemberRequest(freeUser.Id),
             CancellationToken.None);
 
-        var error = Assert.IsType<ObjectResult>(result);
-        Assert.Equal(StatusCodes.Status403Forbidden, error.StatusCode);
-        Assert.Single(await database.OrganizationMemberships.ToListAsync());
+        Assert.Equal(StatusCodes.Status202Accepted, Assert.IsType<AcceptedResult>(result).StatusCode);
+        var inviteeOrganizations = await CreateController(database, freeUser.Id, subscriptionIsPro: false)
+            .GetMine(CancellationToken.None);
+        var invitations = Assert.IsAssignableFrom<IReadOnlyList<OrganizationsController.OrganizationSummary>>(
+            Assert.IsType<OkObjectResult>(inviteeOrganizations.Result).Value);
+        Assert.Contains(invitations, item => item.Id == organization.Id && item.MembershipStatus == "Invited");
     }
 
     [Fact]
