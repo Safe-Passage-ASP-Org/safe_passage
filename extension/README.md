@@ -2,6 +2,8 @@
 
 Chrome / Edge Manifest V3 extension that offers Safe Passage approval on detected sign-in pages for saved applications. It does not require the protected site to support OIDC.
 
+Browser-extension website protection is a Safe Passage Pro feature. Free users can continue managing saved credentials in the Safe Passage web vault within the Free plan limits.
+
 ## Install Locally (Unpacked)
 
 1. Open `chrome://extensions` (or `edge://extensions`).

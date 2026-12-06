@@ -164,6 +164,20 @@ async function getVaultSites(apiUrl, accessToken) {
   return sites;
 }
 
+async function getSubscriptionEntitlements(apiUrl, accessToken) {
+  const res = await fetch(`${apiUrl}/api/subscriptions/entitlements`, {
+    headers: { 'Authorization': `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await signOutExtension();
+    throw new Error('Safe Passage session expired. Please sign in again.');
+  }
+  if (!res.ok) throw new Error(body.detail || body.title || `Could not check the Safe Passage plan (${res.status}).`);
+  if (typeof body.isPro !== 'boolean') throw new Error('Safe Passage returned an invalid subscription response.');
+  return body;
+}
+
 async function migrateLocalSites(state) {
   if (!state.accessToken || state.customSites.length === 0) return;
   let remoteSites;
@@ -313,6 +327,15 @@ async function loginToSafePassage({ apiUrl, username, password, deviceId }) {
 
   if (!token) throw new Error('No access token returned by Safe Passage API.');
 
+  const entitlements = await getSubscriptionEntitlements(base, token);
+  if (!entitlements.isPro) {
+    return {
+      ok: false,
+      proRequired: true,
+      error: 'Browser-extension website protection is part of Safe Passage Pro. Upgrade to Pro to use the extension.',
+    };
+  }
+
   await chrome.storage.local.set({
     apiUrl: base,
     accessToken: token,
@@ -365,6 +388,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'GET_STATE') {
       let sites = [];
       if (state.accessToken) {
+        const entitlements = await getSubscriptionEntitlements(state.apiUrl, state.accessToken);
+        if (!entitlements.isPro) {
+          await signOutExtension();
+          return {
+            apiUrl: state.apiUrl,
+            signedIn: false,
+            username: '',
+            proRequired: true,
+            customSites: [],
+          };
+        }
         try { await migrateLocalSites(state); sites = await getVaultSites(state.apiUrl, state.accessToken); }
         catch { sites = []; }
       } else {
