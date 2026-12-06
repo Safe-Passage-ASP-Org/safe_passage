@@ -10,4 +10,5 @@ public sealed class UserApplicationShortcut
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public User User { get; set; } = null!;
+    public ICollection<OrganizationApplicationShortcutAccess> OrganizationAccess { get; set; } = new List<OrganizationApplicationShortcutAccess>();
 }

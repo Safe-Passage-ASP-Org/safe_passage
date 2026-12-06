@@ -483,6 +483,36 @@ public sealed class AdminApiClient(HttpClient http)
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public async Task<List<OrganizationShortcutItem>> GetOrganizationShortcutsAsync(
+        Guid organizationId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync(
+            $"api/organizations/{organizationId}/applications/personal-shortcuts", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<List<OrganizationShortcutItem>>(cancellationToken: cancellationToken) ?? [];
+    }
+
+    public async Task AddShortcutToOrganizationAsync(
+        Guid organizationId,
+        Guid shortcutId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync(
+            $"api/organizations/{organizationId}/applications/personal-shortcuts/{shortcutId}", null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RemoveShortcutFromOrganizationAsync(
+        Guid organizationId,
+        Guid shortcutId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync(
+            $"api/organizations/{organizationId}/applications/personal-shortcuts/{shortcutId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<OrganizationSummary> UpdateOrganizationAsync(
         Guid organizationId,
         string name,
@@ -1213,7 +1243,8 @@ public sealed record AccessibleApplication(
     bool HasAutoFillPassword = false,
     bool UsesSafePassageNativeAuthentication = false);
 public sealed record OrganizationAccessibleApplication(
-    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames);
+    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames, bool IsPersonalShortcut = false);
+public sealed record OrganizationShortcutItem(Guid Id, string Name, string Description, string LaunchUrl, bool IsAdded);
 public sealed record UserApplicationShortcut(Guid Id, string Name, string Description, string LaunchUrl, DateTimeOffset CreatedAt);
 public sealed class UserApplicationShortcutForm { public string Name { get; set; } = ""; public string Description { get; set; } = ""; public string LaunchUrl { get; set; } = ""; }
 public sealed record VaultSiteSummary(Guid Id, string Name, string LoginUrl, string Origin, string Category, string Description,

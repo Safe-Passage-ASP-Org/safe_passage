@@ -17,6 +17,7 @@ public sealed class Organization : IValidatableObject
     public bool IsActive { get; set; } = true;
 
     public ICollection<OrganizationMembership> Memberships { get; set; } = new List<OrganizationMembership>();
+    public ICollection<OrganizationApplicationShortcutAccess> ApplicationShortcutAccesses { get; set; } = new List<OrganizationApplicationShortcutAccess>();
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

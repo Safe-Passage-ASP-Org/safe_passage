@@ -826,6 +826,14 @@ using (var scope = app.Services.CreateScope())
                     ON "UserApplicationShortcuts" ("UserId", "Name");
                 CREATE INDEX IF NOT EXISTS "IX_UserApplicationShortcuts_UserId_CreatedAt"
                     ON "UserApplicationShortcuts" ("UserId", "CreatedAt");
+                CREATE TABLE IF NOT EXISTS "OrganizationApplicationShortcutAccesses" (
+                    "OrganizationId" uuid NOT NULL REFERENCES "Organizations" ("Id") ON DELETE CASCADE,
+                    "ShortcutId" uuid NOT NULL REFERENCES "UserApplicationShortcuts" ("Id") ON DELETE CASCADE,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    CONSTRAINT "PK_OrganizationApplicationShortcutAccesses" PRIMARY KEY ("OrganizationId", "ShortcutId")
+                );
+                CREATE INDEX IF NOT EXISTS "IX_OrganizationApplicationShortcutAccesses_ShortcutId"
+                    ON "OrganizationApplicationShortcutAccesses" ("ShortcutId");
                 CREATE TABLE IF NOT EXISTS "DeviceSigningKeyRecoveryTokens" (
                     "Id" uuid NOT NULL PRIMARY KEY,
                     "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,

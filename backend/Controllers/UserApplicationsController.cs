@@ -76,7 +76,35 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
                 group.Select(row => row.OrganizationName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name).ToList()))
             .ToList();
 
-        return Ok(applications);
+        var shortcutRows = await (
+            from access in dbContext.OrganizationApplicationShortcutAccesses.AsNoTracking()
+            join membership in dbContext.OrganizationMemberships.AsNoTracking()
+                on access.OrganizationId equals membership.OrganizationId
+            where membership.UserId == userId
+                && membership.Status == OrganizationMembershipStatus.Active
+                && membership.Organization.IsActive
+            select new
+            {
+                access.Shortcut.Id,
+                access.Shortcut.Name,
+                access.Shortcut.Description,
+                access.Shortcut.LaunchUrl,
+                OrganizationName = membership.Organization.Name
+            }).ToListAsync(cancellationToken);
+
+        var sharedShortcuts = shortcutRows
+            .GroupBy(row => new { row.Id, row.Name, row.Description, row.LaunchUrl })
+            .OrderBy(group => group.Key.Name)
+            .Select(group => new OrganizationAccessibleApplication(
+                group.Key.Id,
+                group.Key.Name,
+                group.Key.Description,
+                group.Key.LaunchUrl,
+                "Personal shortcut",
+                group.Select(row => row.OrganizationName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name).ToList(),
+                true));
+
+        return Ok(applications.Concat(sharedShortcuts).OrderBy(application => application.Name, StringComparer.OrdinalIgnoreCase));
     }
 
     [HttpGet("mine/shortcuts")]
@@ -274,7 +302,7 @@ public sealed record AccessibleApplication(
     bool HasAutoFillPassword,
     bool UsesSafePassageNativeAuthentication = false);
 public sealed record OrganizationAccessibleApplication(
-    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames);
+    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames, bool IsPersonalShortcut = false);
 public sealed record UserApplicationShortcutRequest(string? Name, string? Description, string? LaunchUrl);
 public sealed record UserApplicationShortcutResponse(Guid Id, string Name, string Description, string LaunchUrl, DateTimeOffset CreatedAt);
     public sealed record CatalogApplication(Guid Id, string Name, string Description, string LaunchUrl, bool IsAssigned, bool AllowAccessRequests, string? RequestStatus);

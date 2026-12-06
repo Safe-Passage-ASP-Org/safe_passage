@@ -1037,6 +1037,16 @@ namespace SafePassage.Api.Data.Migrations
                     b.ToTable("UserApplicationShortcuts");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.OrganizationApplicationShortcutAccess", b =>
+                {
+                    b.Property<Guid>("OrganizationId").HasColumnType("TEXT");
+                    b.Property<Guid>("ShortcutId").HasColumnType("TEXT");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT");
+                    b.HasKey("OrganizationId", "ShortcutId");
+                    b.HasIndex("ShortcutId");
+                    b.ToTable("OrganizationApplicationShortcutAccesses");
+                });
+
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
                 {
                     b.HasOne("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", "Application")
@@ -1138,6 +1148,22 @@ namespace SafePassage.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.OrganizationApplicationShortcutAccess", b =>
+                {
+                    b.HasOne("SafePassage.Api.Models.Organization", "Organization")
+                        .WithMany("ApplicationShortcutAccesses")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                    b.HasOne("SafePassage.Api.Models.UserApplicationShortcut", "Shortcut")
+                        .WithMany("OrganizationAccess")
+                        .HasForeignKey("ShortcutId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                    b.Navigation("Organization");
+                    b.Navigation("Shortcut");
                 });
 
             modelBuilder.Entity("SafePassage.Api.Models.ApplicationAccessRequest", b =>
@@ -1302,7 +1328,13 @@ namespace SafePassage.Api.Data.Migrations
 
             modelBuilder.Entity("SafePassage.Api.Models.Organization", b =>
                 {
+                    b.Navigation("ApplicationShortcutAccesses");
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.UserApplicationShortcut", b =>
+                {
+                    b.Navigation("OrganizationAccess");
                 });
 
             modelBuilder.Entity("SafePassage.Api.Models.User", b =>

@@ -214,7 +214,7 @@ else
         {
             var organization = await Api.CreateSelfServiceOrganizationAsync(CreateName, CreateDescription);
             ShowCreateModal = false;
-            Navigation.NavigateTo($"/manage-organization-applications?organizationId={organization.Id}");
+            Navigation.NavigateTo($"/organizations/{organization.Id}");
         }
         catch (Exception exception) { CreateError = exception.Message; }
         finally { Creating = false; }

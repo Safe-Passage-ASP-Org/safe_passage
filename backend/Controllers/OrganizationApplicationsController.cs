@@ -43,6 +43,92 @@ public sealed class OrganizationApplicationsController(
         return Ok(applications);
     }
 
+    [HttpGet("personal-shortcuts")]
+    public async Task<ActionResult<IReadOnlyList<OrganizationShortcutItem>>> GetPersonalShortcuts(
+        Guid organizationId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
+        if (accessError is not null)
+            return accessError;
+
+        var shortcuts = await dbContext.UserApplicationShortcuts.AsNoTracking()
+            .Where(shortcut => shortcut.UserId == userId)
+            .OrderBy(shortcut => shortcut.Name)
+            .Select(shortcut => new OrganizationShortcutItem(
+                shortcut.Id,
+                shortcut.Name,
+                shortcut.Description,
+                shortcut.LaunchUrl,
+                dbContext.OrganizationApplicationShortcutAccesses.Any(access =>
+                    access.OrganizationId == organizationId && access.ShortcutId == shortcut.Id)))
+            .ToListAsync(cancellationToken);
+
+        return Ok(shortcuts);
+    }
+
+    [HttpPost("personal-shortcuts/{shortcutId:guid}")]
+    public async Task<IActionResult> AddPersonalShortcut(
+        Guid organizationId,
+        Guid shortcutId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(organizationId, userId, cancellationToken);
+        if (accessError is not null)
+            return accessError;
+
+        var shortcutExists = await dbContext.UserApplicationShortcuts.AnyAsync(
+            shortcut => shortcut.Id == shortcutId && shortcut.UserId == userId,
+            cancellationToken);
+        if (!shortcutExists)
+            return NotFound(new { message = "The application is not in your My Applications list." });
+
+        var alreadyAdded = await dbContext.OrganizationApplicationShortcutAccesses.AnyAsync(
+            access => access.OrganizationId == organizationId && access.ShortcutId == shortcutId,
+            cancellationToken);
+        if (alreadyAdded)
+            return Conflict(new { message = "This application is already available to the Organization." });
+
+        dbContext.OrganizationApplicationShortcutAccesses.Add(new OrganizationApplicationShortcutAccess
+        {
+            OrganizationId = organizationId,
+            ShortcutId = shortcutId
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = "Application added to the Organization." });
+    }
+
+    [HttpDelete("personal-shortcuts/{shortcutId:guid}")]
+    public async Task<IActionResult> RemovePersonalShortcut(
+        Guid organizationId,
+        Guid shortcutId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var accessError = await ValidateManagerAccessAsync(
+            organizationId, userId, cancellationToken, requireActiveEntitlement: false);
+        if (accessError is not null)
+            return accessError;
+
+        var access = await dbContext.OrganizationApplicationShortcutAccesses.SingleOrDefaultAsync(
+            candidate => candidate.OrganizationId == organizationId && candidate.ShortcutId == shortcutId,
+            cancellationToken);
+        if (access is null)
+            return NotFound(new { message = "This application is not shared with the Organization." });
+
+        dbContext.OrganizationApplicationShortcutAccesses.Remove(access);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{applicationId:guid}")]
     public async Task<IActionResult> AddApplication(
         Guid organizationId,
@@ -163,4 +249,6 @@ public sealed class OrganizationApplicationsController(
         string LaunchUrl,
         string Category,
         bool IsAdded);
+
+    public sealed record OrganizationShortcutItem(Guid Id, string Name, string Description, string LaunchUrl, bool IsAdded);
 }
