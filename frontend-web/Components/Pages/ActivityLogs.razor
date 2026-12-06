@@ -5,7 +5,7 @@
 <PageTitle>Activity Logs – Safe Passage</PageTitle>
 <div class="sp-page-header">
     <h1 class="sp-page-title">Activity Logs</h1>
-    <p class="sp-page-subtitle">Filter account activity by date, role, action, and group, and review activity counts for the selected period.</p>
+    <p class="sp-page-subtitle">Filter account activity by date, role, action, and result, and review activity counts for the selected period.</p>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Error))
@@ -49,15 +49,6 @@
             <label><input type="checkbox" checked="@ShowAdmins" @onchange="SetShowAdmins" /> Admin</label>
             <label><input type="checkbox" checked="@ShowUsers" @onchange="SetShowUsers" /> User</label>
         </div>
-        <label>Group
-            <select @bind="GroupId">
-                <option value="">All groups</option>
-                @foreach (var group in FilterOptions?.Groups ?? [])
-                {
-                    <option value="@group.Id">@group.Name</option>
-                }
-            </select>
-        </label>
         <label>Result
             <select @bind="Status">
                 <option value="">All results</option>
@@ -208,7 +199,6 @@ else if (Summary is not null)
     private string Month = "";
     private string Status = "";
     private string Action = "";
-    private string GroupId = "";
     private string Search = "";
     private string SortOrder = "newest";
     private string Error = "";
@@ -249,7 +239,6 @@ else if (Summary is not null)
         DateOnly? to = ToDate.HasValue ? DateOnly.FromDateTime(ToDate.Value) : null;
         int? year = int.TryParse(Year, out var parsedYear) ? parsedYear : null;
         int? month = int.TryParse(Month, out var parsedMonth) ? parsedMonth : null;
-        Guid? groupId = Guid.TryParse(GroupId, out var parsedGroupId) ? parsedGroupId : null;
         return new AdminActivityFilter(
             FromDate: from,
             ToDate: to,
@@ -257,7 +246,6 @@ else if (Summary is not null)
             Month: month,
             Status: Status,
             Action: Action,
-            GroupId: groupId,
             Search: Search,
             ShowAdmins: ShowAdmins,
             ShowUsers: ShowUsers);
@@ -314,7 +302,6 @@ else if (Summary is not null)
         Month = "";
         Status = "";
         Action = "";
-        GroupId = "";
         Search = "";
         SortOrder = "newest";
         ShowAdmins = true;

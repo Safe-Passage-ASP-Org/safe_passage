@@ -8,7 +8,7 @@
 
 <div class="sp-page-header">
     <h1 class="sp-page-title">Users &amp; Identities</h1>
-    <p class="sp-page-subtitle">Manage accounts, roles, group assignments, account status, and subscription plans.</p>
+    <p class="sp-page-subtitle">Manage accounts, roles, account status, and subscription plans.</p>
 </div>
 
 <div class="user-summary">
@@ -40,15 +40,6 @@
                 <option value="Suspended">Suspended</option>
             </select>
         </label>
-        <label class="user-filter-select">Group
-            <select @bind="DraftGroupFilter">
-                <option value="">All groups</option>
-                @foreach (var group in AvailableGroups)
-                {
-                    <option value="@group">@group</option>
-                }
-            </select>
-        </label>
         <label class="user-filter-select">Subscription plan
             <select @bind="DraftPlanFilter">
                 <option value="">All plans</option>
@@ -58,6 +49,12 @@
                 }
             </select>
         </label>
+        <label class="user-filter-select user-search-filter">Search
+            <input type="search" aria-label="Search users" placeholder="Name, email, phone…" @bind="SearchTerm" @bind:event="oninput" />
+        </label>
+        <label class="user-filter-select">Sort
+            <select aria-label="Sort users" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="email-asc">Email A–Z</option><option value="role-asc">Role A–Z</option><option value="status">Account status</option></select>
+        </label>
     </div>
     <div class="user-filter-actions">
         <button type="button" class="user-primary" @onclick="ApplyFilters">Apply filters</button>
@@ -66,7 +63,7 @@
 </section>
 
 <section class="sp-card user-table-card">
-    <div class="user-table-heading"><div><h2>Directory</h2><p>Select a name to view account details and saved sites.</p></div><input class="directory-search" type="search" aria-label="Search users" placeholder="Search users…" @bind="SearchTerm" @bind:event="oninput" /><label class="user-sort">Sort by <select aria-label="Sort users" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="email-asc">Email A–Z</option><option value="role-asc">Role A–Z</option><option value="status">Account status</option></select></label><span>@FilteredUsers.Count() of @DirectoryUsers.Count records</span></div>
+    <div class="user-table-heading"><div><h2>Directory</h2><p>Select a name to view account details and saved sites.</p></div><span>@FilteredUsers.Count() of @DirectoryUsers.Count records</span></div>
     @if (Loading)
     {
         <p class="user-state" role="status">Loading users…</p>
@@ -221,6 +218,7 @@
     .user-details-content{display:grid;gap:20px}.details-section{padding-bottom:17px;border-bottom:1px solid #e8edf1}.details-section h3{margin:0 0 12px;font-size:14px;color:#203442}.details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 24px;margin:0}.details-grid>div{min-width:0}.details-grid dt{margin-bottom:4px;color:#64748b;font-size:11px}.details-grid dd{margin:0;color:#263b49;font-size:13px;overflow-wrap:anywhere}.details-wide{grid-column:1/-1}.sites-heading{display:flex;justify-content:space-between;align-items:flex-start}.sites-heading h3{margin-bottom:3px}.sites-heading p{margin:0 0 12px;color:#64748b;font-size:12px}.sites-heading>span{display:grid;place-items:center;min-width:26px;height:26px;border-radius:13px;background:#edf6f3;color:#087f75;font-size:12px;font-weight:700}.sites-empty{padding:18px;border:1px dashed #cbd5dc;border-radius:6px;color:#64748b;font-size:13px;text-align:center}.saved-site-list{display:grid;gap:10px}.saved-site-card{padding:13px;border:1px solid #e2e8f0;border-radius:7px;background:#fbfcfd}.saved-site-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.saved-site-title h4{margin:0 0 4px;color:#263b49;font-size:14px}.saved-site-title a{color:#087f75;font-size:11px;overflow-wrap:anywhere}.saved-site-card>p{margin:9px 0 0;color:#52616b;font-size:12px}.site-verification{flex:none;padding:4px 8px;border-radius:12px;background:#edf7f2;color:#087f5b;font-size:10px;font-weight:700}.site-verification.pending{background:#fff5df;color:#936115}.site-verification.rejected{background:#fcecea;color:#a53e34}.saved-site-meta{display:flex;flex-wrap:wrap;gap:7px 14px;margin-top:11px;color:#64748b;font-size:10px}.saved-site-meta span+span:before{content:"•";margin-right:8px;color:#cbd5dc}
     .directory-search{min-width:190px;border:1px solid #cbd5dc;border-radius:5px;padding:8px 10px;background:#fff;color:#334155;font:inherit;font-size:12px}
     .user-filter-card{margin-bottom:14px;padding:16px 22px}.user-filter-grid{display:flex;align-items:flex-end;flex-wrap:wrap;gap:18px 28px}.user-role-filter{display:grid;gap:8px}.user-filter-label,.user-filter-select{color:#64748b;font-size:11px;font-weight:650}.user-role-options{display:flex;align-items:center;gap:15px}.user-role-options label{display:inline-flex;align-items:center;gap:6px;color:#334155;font-size:12px;cursor:pointer}.user-role-options input{margin:0;accent-color:#087f75}.user-filter-select{display:grid;gap:6px;min-width:160px}.user-filter-select select{min-width:160px;border:1px solid #cbd5dc;border-radius:5px;padding:8px 10px;background:#fff;color:#334155;font:inherit;font-size:12px}.user-filter-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px;padding-top:13px;border-top:1px solid #e8edf1}.user-filter-actions button{font-size:12px;padding:8px 12px}
+    .user-search-filter{flex:1;min-width:220px}.user-filter-select input,.user-filter-select select{box-sizing:border-box;min-height:34px}.user-filter-select input{width:100%;border:1px solid #cbd5dc;border-radius:5px;padding:8px 10px;background:#fff;color:#334155;font:inherit;font-size:12px}
     :root[data-sp-theme="dark"] .sp-content .user-filter-label,:root[data-sp-theme="dark"] .sp-content .user-filter-select,:root[data-sp-theme="dark"] .sp-content .user-role-options label{color:#b1bac4}
     :root[data-sp-theme="dark"] .sp-content .user-filter-actions{border-color:#30363d}
     .user-avatar-image{display:block;object-fit:cover;border:1px solid #d8dee4}.saved-site-heading{display:flex;align-items:center;gap:10px;min-width:0}.saved-site-heading>div{min-width:0}.site-icon,.site-icon-fallback{width:34px;height:34px;flex:0 0 34px;border-radius:8px}.site-icon{display:block;object-fit:contain;background:#fff;border:1px solid #e2e8f0;padding:4px}.site-icon-fallback{display:grid;place-items:center;background:#e8f2f0;color:#087f75;font-size:10px;font-weight:700}.user-actions-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:2px}.user-actions-footer>span{font-size:12px;font-weight:700;color:#64748b}.user-actions-footer>div{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}.user-danger-action{background:#b5473c}.expiry-test-editor{margin-top:17px;padding:14px;border:1px solid #eed8ac;border-radius:7px;background:#fffaf0}.expiry-test-editor h4{margin:0 0 6px;color:#694d16;font-size:13px}.expiry-test-editor>p{margin:0 0 11px;color:#745f37;font-size:11px;line-height:1.5}.expiry-test-editor>label{display:block;margin-bottom:6px;color:#475569;font-size:11px;font-weight:650}.expiry-test-controls{display:flex;align-items:center;gap:8px}.expiry-test-controls input{flex:1;min-width:0;border:1px solid #cbd5dc;border-radius:5px;padding:8px;background:#fff;color:#334155;font:inherit;font-size:12px}.expiry-test-controls .user-primary{padding:8px 11px;font-size:11px}.expiry-test-message{margin:8px 0 0!important;font-size:11px!important}.expiry-test-message.error{color:#9d332b}.expiry-test-message.success{color:#087f5b}
@@ -281,8 +279,6 @@
     private string AppliedRoleFilter = "All";
     private string DraftStatusFilter = "";
     private string AppliedStatusFilter = "";
-    private string DraftGroupFilter = "";
-    private string AppliedGroupFilter = "";
     private string DraftPlanFilter = "";
     private string AppliedPlanFilter = "";
     private bool RoleAllChecked => DraftRoleFilter == "All";
@@ -292,20 +288,13 @@
         .Select(SubscriptionPlanName)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .OrderBy(plan => plan, StringComparer.OrdinalIgnoreCase);
-    private IEnumerable<string> AvailableGroups => DirectoryUsers
-        .SelectMany(user => user.Groups)
-        .Where(group => !string.IsNullOrWhiteSpace(group))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(group => group, StringComparer.OrdinalIgnoreCase);
     private IEnumerable<AdminUser> FilteredUsers => DirectoryUsers.Where(RoleMatchesFilter)
         .Where(user => string.IsNullOrWhiteSpace(AppliedStatusFilter)
             || StatusText(user).Equals(AppliedStatusFilter, StringComparison.OrdinalIgnoreCase))
-        .Where(user => string.IsNullOrWhiteSpace(AppliedGroupFilter)
-            || user.Groups.Contains(AppliedGroupFilter, StringComparer.OrdinalIgnoreCase))
         .Where(user => string.IsNullOrWhiteSpace(AppliedPlanFilter)
             || SubscriptionPlanName(user).Equals(AppliedPlanFilter, StringComparison.OrdinalIgnoreCase))
         .Where(user => string.IsNullOrWhiteSpace(SearchTerm)
-            || string.Join(" ", user.FullName, user.Username, user.Email, user.PhoneNumber, user.Role, StatusText(user), string.Join(" ", user.Groups), SubscriptionPlanName(user), user.Subscription?.Status).Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase));
+            || string.Join(" ", user.FullName, user.Username, user.Email, user.PhoneNumber, user.Role, StatusText(user), SubscriptionPlanName(user), user.Subscription?.Status).Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase));
     private IEnumerable<AdminUser> SortedUsers => SortOrder switch
     {
         "name-desc" => FilteredUsers.OrderByDescending(user => user.FullName ?? user.Username, StringComparer.OrdinalIgnoreCase),
@@ -353,7 +342,6 @@
     {
         AppliedRoleFilter = DraftRoleFilter;
         AppliedStatusFilter = DraftStatusFilter;
-        AppliedGroupFilter = DraftGroupFilter;
         AppliedPlanFilter = DraftPlanFilter;
     }
 
@@ -361,7 +349,6 @@
     {
         DraftRoleFilter = AppliedRoleFilter = "All";
         DraftStatusFilter = AppliedStatusFilter = "";
-        DraftGroupFilter = AppliedGroupFilter = "";
         DraftPlanFilter = AppliedPlanFilter = "";
         SearchTerm = "";
         SortOrder = "name-asc";
