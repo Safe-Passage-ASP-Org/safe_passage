@@ -986,21 +986,19 @@ public sealed class AdminApiClient(HttpClient http)
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        using (response)
-        {
-            if (response.IsSuccessStatusCode)
-                return;
-            var problem = await ReadProblemSafeAsync(response, cancellationToken);
-            var validationMessages = problem?.Errors?.Values
-                .SelectMany(messages => messages ?? [])
-                .Where(message => !string.IsNullOrWhiteSpace(message))
-                .ToArray() ?? [];
-            throw new InvalidOperationException(problem?.Detail
-                ?? problem?.Message
-                ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
-                ?? problem?.Title
-                ?? $"The API returned {(int)response.StatusCode}.");
-        }
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var problem = await ReadProblemSafeAsync(response, cancellationToken);
+        var validationMessages = problem?.Errors?.Values
+            .SelectMany(messages => messages ?? [])
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .ToArray() ?? [];
+        throw new InvalidOperationException(problem?.Detail
+            ?? problem?.Message
+            ?? (validationMessages.Length > 0 ? string.Join(" ", validationMessages) : null)
+            ?? problem?.Title
+            ?? $"The API returned {(int)response.StatusCode}.");
     }
 
     public async Task<List<SubscriptionPlanDto>> GetSubscriptionPlansAsync(CancellationToken cancellationToken = default) =>
