@@ -1,6 +1,7 @@
 @using SafePassage.Web.Services
 @inject AdminApiClient Api
 @inject SecurityAlertCountService AlertCount
+@inject NavigationManager Navigation
 @implements IDisposable
 
 <!-- ── Brand ──────────────────────────────────────── -->
@@ -124,12 +125,20 @@
     else
     {
         <div class="sp-nav-section-label">YOUR ACCOUNT</div>
-        <NavLink class="sp-nav-link" href="my-applications">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3z"/>
+        <button type="button" class="sp-nav-link sp-nav-parent @(ApplicationsExpanded ? "expanded" : "")" aria-expanded="@ApplicationsExpanded" aria-controls="user-applications-submenu" @onclick="ToggleApplications">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7H10A1.5 1.5 0 0 1 8.5 5.5v-3zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H10a1.5 1.5 0 0 1-1.5-1.5v-3z"/>
             </svg>
-            <span>My Applications</span>
-        </NavLink>
+            <span>Applications</span>
+            <svg class="sp-nav-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
+        </button>
+        @if (ApplicationsExpanded)
+        {
+            <div id="user-applications-submenu" class="sp-nav-submenu">
+                <NavLink class="sp-nav-sublink" href="my-applications">My Applications</NavLink>
+                <NavLink class="sp-nav-sublink" href="organization-applications">Organization Applications</NavLink>
+            </div>
+        }
         <NavLink class="sp-nav-link" href="credential-vault">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M3.5 7a3.5 3.5 0 1 1 2.95 3.45l-.95.95V13H4v1.5H1.5V12l3-3A3.5 3.5 0 0 1 3.5 7zm3.5-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" />
@@ -147,7 +156,16 @@
 </nav>
 
 @code {
-    protected override void OnInitialized() => AlertCount.Changed += HandleAlertCountChanged;
+    private bool ApplicationsExpanded;
+
+    protected override void OnInitialized()
+    {
+        AlertCount.Changed += HandleAlertCountChanged;
+        var currentPath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+        ApplicationsExpanded = currentPath is "my-applications" or "organization-applications";
+    }
+
+    private void ToggleApplications() => ApplicationsExpanded = !ApplicationsExpanded;
 
     private void HandleAlertCountChanged() => _ = InvokeAsync(StateHasChanged);
 

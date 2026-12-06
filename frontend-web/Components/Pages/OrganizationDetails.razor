@@ -34,7 +34,7 @@ else if (Organization is not null)
             <div class="org-detail-actions">
                 @if (CanManageApplications)
                 {
-                    <a class="org-detail-secondary" href="@($"/organization-applications?organizationId={Organization.Id}")">Manage applications</a>
+                    <a class="org-detail-secondary" href="@($"/manage-organization-applications?organizationId={Organization.Id}")">Manage applications</a>
                 }
                 @if (CanEdit)
                 {

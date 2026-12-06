@@ -152,7 +152,14 @@ public sealed class OrganizationSelfServiceTests
         var memberApplications = await memberController.GetMine(CancellationToken.None);
         var accessibleApplications = Assert.IsAssignableFrom<IReadOnlyList<UserApplicationsController.AccessibleApplication>>(
             Assert.IsType<OkObjectResult>(memberApplications.Result).Value);
-        Assert.Equal(application.Id, Assert.Single(accessibleApplications).Id);
+        Assert.Empty(accessibleApplications);
+
+        var organizationApplications = await memberController.GetMyOrganizationApplications(CancellationToken.None);
+        var organizationAccessibleApplications = Assert.IsAssignableFrom<IReadOnlyList<UserApplicationsController.OrganizationAccessibleApplication>>(
+            Assert.IsType<OkObjectResult>(organizationApplications.Result).Value);
+        var assignedApplication = Assert.Single(organizationAccessibleApplications);
+        Assert.Equal(application.Id, assignedApplication.Id);
+        Assert.Equal(organization.Name, Assert.Single(assignedApplication.OrganizationNames));
 
         var after = await controller.GetCatalog(organization.Id, CancellationToken.None);
         var afterItems = Assert.IsAssignableFrom<IReadOnlyList<OrganizationApplicationsController.OrganizationApplicationCatalogItem>>(

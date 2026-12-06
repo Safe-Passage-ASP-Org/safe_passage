@@ -5,8 +5,10 @@
 <PageTitle>My Applications – Safe Passage</PageTitle>
 <div class="sp-page-header">
     <h1 class="sp-page-title">My Applications</h1>
-    <p class="sp-page-subtitle">Applications assigned directly to you or through one of your groups.</p>
+    <p class="sp-page-subtitle">Your personal application shortcuts and apps assigned directly to you or through your groups.</p>
 </div>
+<div class="personal-app-toolbar"><span>@Shortcuts.Count personal shortcuts</span><button type="button" class="my-apps-launch" @onclick="OpenCreate">＋ Add Application</button></div>
+@if (!string.IsNullOrWhiteSpace(Notice)) { <div class="my-apps-notice" role="status">@Notice</div> }
 
 <section class="sp-card" style="margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
     <div>
@@ -22,6 +24,32 @@
 }
 <div class="my-apps-sort"><label for="my-apps-sort">Sort by</label><select id="my-apps-sort" aria-label="Sort my applications" @bind="SortOrder"><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option></select></div>
 
+<section class="sp-card my-apps-card">
+    <h2 class="my-apps-section-title">Personal Applications</h2>
+    @if (Loading)
+    {
+        <p class="my-apps-state" role="status">Loading personal applications…</p>
+    }
+    else if (Shortcuts.Count == 0)
+    {
+        <p class="my-apps-state">No personal applications yet. Add a shortcut to a website or app you use.</p>
+    }
+    else
+    {
+        @foreach (var shortcut in Shortcuts.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            <article class="my-apps-row">
+                <span class="my-apps-mark">@Mark(shortcut.Name)</span>
+                <div><h2>@shortcut.Name</h2><p>@(string.IsNullOrWhiteSpace(shortcut.Description) ? shortcut.LaunchUrl : shortcut.Description)</p></div>
+                <button type="button" class="shortcut-action" @onclick="() => OpenEdit(shortcut)">Edit</button>
+                <button type="button" class="shortcut-remove" @onclick="() => RemoveShortcutAsync(shortcut)">Remove</button>
+                <a class="my-apps-launch" href="@shortcut.LaunchUrl" target="_blank" rel="noopener noreferrer">Launch <span aria-hidden="true">↗</span></a>
+            </article>
+        }
+    }
+</section>
+
+<div class="sp-page-header catalog-header"><h2 class="sp-page-title">Applications assigned to you</h2><p class="sp-page-subtitle">Access assigned directly to your account or through a group.</p></div>
 <section class="sp-card my-apps-card">
     @if (Loading)
     {
@@ -57,6 +85,22 @@
     }
 </section>
 
+@if (ShortcutModal)
+{
+    <div class="shortcut-backdrop" @onclick="CloseShortcutModal">
+        <section class="shortcut-modal" role="dialog" aria-modal="true" aria-labelledby="shortcut-title" @onclick:stopPropagation="true">
+            <header><div><small>PERSONAL APPLICATION</small><h2 id="shortcut-title">@(EditingShortcutId is null ? "Add Application" : "Edit Application")</h2></div><button type="button" aria-label="Close" @onclick="CloseShortcutModal">×</button></header>
+            <form @onsubmit="SaveShortcutAsync" @onsubmit:preventDefault="true">
+                <label>Application name<input required maxlength="120" @bind="ShortcutDraft.Name" /></label>
+                <label>Application URL<input required type="url" maxlength="2048" placeholder="https://example.com" @bind="ShortcutDraft.LaunchUrl" /><small>Use an HTTPS address. Adding a shortcut does not grant access to Organization applications.</small></label>
+                <label>Description (optional)<textarea rows="3" maxlength="500" @bind="ShortcutDraft.Description"></textarea></label>
+                @if (!string.IsNullOrWhiteSpace(ShortcutError)) { <div class="my-apps-error" role="alert">@ShortcutError</div> }
+                <footer><button type="button" class="shortcut-cancel" @onclick="CloseShortcutModal" disabled="@SavingShortcut">Cancel</button><button type="submit" class="my-apps-launch" disabled="@SavingShortcut">@(SavingShortcut ? "Saving…" : "Save Application")</button></footer>
+            </form>
+        </section>
+    </div>
+}
+
 <div class="sp-page-header catalog-header"><h2 class="sp-page-title">Your saved websites</h2><p class="sp-page-subtitle">Websites you added in the Credential Vault or browser extension, synced to your account.</p></div>
 <section class="sp-card my-apps-card">
     @if (Loading)
@@ -84,16 +128,21 @@
 </section>
 
 <style>
-    .my-apps-sort{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 12px;color:#64748b;font-size:12px}.my-apps-sort select{border:1px solid #cbd5dc;border-radius:5px;padding:8px;background:#fff;color:#334155;font:inherit;font-size:12px}.my-apps-card{padding:4px 20px}.my-apps-row{display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid #edf0f2}.my-apps-row:last-of-type{border-bottom:0}.my-apps-mark{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:7px;background:#e5f2ed;color:#087f75;font-weight:800}.my-apps-mark.my-apps-site-icon{object-fit:contain;padding:3px}.my-apps-row div{min-width:0;flex:1}.my-apps-row h2{margin:0 0 4px;font-size:15px}.my-apps-row p{margin:0;color:#64748b;font-size:12px}.catalog-header{margin-top:27px}.catalog-status{padding:6px 9px;border-radius:12px;background:#f1f5f9;color:#64748b;font-size:10px;font-weight:700;white-space:nowrap}.catalog-status.available{background:#e5f5ed;color:#087f5b}.catalog-status.pending{background:#fff5df;color:#946200}.catalog-status.denied{background:#fcecea;color:#9d332b}.my-apps-launch{flex:0 0 auto;padding:8px 12px;border-radius:5px;background:#087f75;color:#fff;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap}.my-apps-launch:hover{background:#066d65}.my-apps-launch:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.my-apps-state,.my-apps-note{padding:20px 0;color:#64748b;font-size:13px}.my-apps-note{border-top:1px solid #edf0f2;margin:0;font-size:11px}.my-apps-error{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#fcecea;color:#9d332b;font-size:13px}
+    .my-apps-sort{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 12px;color:#64748b;font-size:12px}.my-apps-sort select{border:1px solid #cbd5dc;border-radius:5px;padding:8px;background:#fff;color:#334155;font:inherit;font-size:12px}.my-apps-card{padding:4px 20px}.my-apps-row{display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid #edf0f2}.my-apps-row:last-of-type{border-bottom:0}.my-apps-mark{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:7px;background:#e5f2ed;color:#087f75;font-weight:800}.my-apps-mark.my-apps-site-icon{object-fit:contain;padding:3px}.my-apps-row div{min-width:0;flex:1}.my-apps-row h2{margin:0 0 4px;font-size:15px}.my-apps-row p{margin:0;color:#64748b;font-size:12px}.my-apps-section-title{padding:14px 0 4px;margin:0;font-size:14px}.personal-app-toolbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;color:#64748b;font-size:12px}.catalog-header{margin-top:27px}.catalog-status{padding:6px 9px;border-radius:12px;background:#f1f5f9;color:#64748b;font-size:10px;font-weight:700;white-space:nowrap}.catalog-status.available{background:#e5f5ed;color:#087f5b}.catalog-status.pending{background:#fff5df;color:#946200}.catalog-status.denied{background:#fcecea;color:#9d332b}.my-apps-launch{flex:0 0 auto;padding:8px 12px;border:0;border-radius:5px;background:#087f75;color:#fff;text-decoration:none;font:inherit;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}.my-apps-launch:hover{background:#066d65}.my-apps-launch:focus-visible{outline:3px solid #9de2d1;outline-offset:2px}.my-apps-state,.my-apps-note{padding:20px 0;color:#64748b;font-size:13px}.my-apps-note{border-top:1px solid #edf0f2;margin:0;font-size:11px}.my-apps-error{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#fcecea;color:#9d332b;font-size:13px}.my-apps-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#e5f5ed;color:#087f5b;font-size:13px}.shortcut-action,.shortcut-remove{border:0;background:transparent;color:#087f75;font-size:11px;font-weight:700;cursor:pointer}.shortcut-remove{color:#a3332a}.shortcut-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.48)}.shortcut-modal{width:min(100%,460px);max-height:88vh;overflow:auto;background:#fff;border-radius:8px;padding:23px;box-shadow:0 24px 70px rgba(15,23,42,.24)}.shortcut-modal header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}.shortcut-modal header small{font-size:10px;font-weight:700;color:#087f75}.shortcut-modal header h2{font-size:20px;margin:5px 0}.shortcut-modal header>button{border:0;background:none;color:#64748b;font-size:25px;cursor:pointer}.shortcut-modal form{display:grid;gap:14px}.shortcut-modal form>label{display:grid;gap:6px;font-size:12px;font-weight:650;color:#334155}.shortcut-modal input,.shortcut-modal textarea{border:1px solid #cbd5dc;border-radius:5px;padding:10px;font:inherit;font-size:13px}.shortcut-modal form small{color:#64748b;font-size:11px;font-weight:400}.shortcut-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.shortcut-cancel{border:0;border-radius:5px;background:#f1f5f9;color:#334155;padding:8px 12px;font-size:11px;font-weight:700}.my-apps-launch:disabled{opacity:.65}.my-apps-notice{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#e5f5ed;color:#087f5b;font-size:13px}
     @@media(max-width:520px){.my-apps-card{padding:4px 14px}.my-apps-row{gap:10px}.my-apps-row h2{font-size:13px}.my-apps-row p{font-size:11px}}
 </style>
 
 @code {
     private List<AccessibleApplication> Applications = [];
     private List<VaultSiteSummary> SavedSites = [];
+    private List<UserApplicationShortcut> Shortcuts = [];
     private bool Loading = true;
+    private bool ShortcutModal, SavingShortcut;
     private string Error = "";
+    private string Notice = "", ShortcutError = "";
     private string SortOrder = "name-asc";
+    private Guid? EditingShortcutId;
+    private UserApplicationShortcutForm ShortcutDraft = new();
     private readonly HashSet<Guid> FailedIconIds = [];
     private IEnumerable<AccessibleApplication> SortedApplications => SortOrder == "name-desc"
         ? Applications.OrderByDescending(application => application.Name, StringComparer.OrdinalIgnoreCase)
@@ -105,9 +154,11 @@
         {
             var applicationsTask = Api.GetMyApplicationsAsync();
             var sitesTask = Api.GetVaultSitesAsync();
-            await Task.WhenAll(applicationsTask, sitesTask);
+            var shortcutsTask = Api.GetMyApplicationShortcutsAsync();
+            await Task.WhenAll(applicationsTask, sitesTask, shortcutsTask);
             Applications = await applicationsTask;
             SavedSites = await sitesTask;
+            Shortcuts = await shortcutsTask;
         }
         catch (Exception exception) { Error = exception.Message; }
         finally { Loading = false; }
@@ -117,4 +168,41 @@
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
     private static string? IconUrl(string? launchUrl) => Uri.TryCreate(launchUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? new Uri(uri.GetLeftPart(UriPartial.Authority) + "/favicon.ico").AbsoluteUri : null;
     private void IconFailed(Guid id) => FailedIconIds.Add(id);
+    private void OpenCreate() { EditingShortcutId = null; ShortcutDraft = new(); ShortcutError = ""; ShortcutModal = true; }
+    private void OpenEdit(UserApplicationShortcut shortcut)
+    {
+        EditingShortcutId = shortcut.Id;
+        ShortcutDraft = new() { Name = shortcut.Name, Description = shortcut.Description, LaunchUrl = shortcut.LaunchUrl };
+        ShortcutError = "";
+        ShortcutModal = true;
+    }
+    private void CloseShortcutModal() { if (!SavingShortcut) ShortcutModal = false; }
+    private async Task SaveShortcutAsync()
+    {
+        SavingShortcut = true;
+        ShortcutError = "";
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.SaveMyApplicationShortcutAsync(ShortcutDraft, EditingShortcutId);
+            Shortcuts = await Api.GetMyApplicationShortcutsAsync();
+            Notice = EditingShortcutId is null ? "Personal application added." : "Personal application updated.";
+            ShortcutModal = false;
+        }
+        catch (Exception exception) { ShortcutError = exception.Message; }
+        finally { SavingShortcut = false; }
+    }
+    private async Task RemoveShortcutAsync(UserApplicationShortcut shortcut)
+    {
+        Error = "";
+        Notice = "";
+        try
+        {
+            await Api.RemoveMyApplicationShortcutAsync(shortcut.Id);
+            Shortcuts.RemoveAll(item => item.Id == shortcut.Id);
+            Notice = $"{shortcut.Name} removed from My Applications.";
+        }
+        catch (Exception exception) { Error = exception.Message; }
+    }
 }

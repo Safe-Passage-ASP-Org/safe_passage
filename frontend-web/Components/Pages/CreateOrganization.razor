@@ -61,7 +61,7 @@
         try
         {
             var organization = await Api.CreateSelfServiceOrganizationAsync(Name, Description);
-            Navigation.NavigateTo($"/organization-applications?organizationId={organization.Id}");
+            Navigation.NavigateTo($"/manage-organization-applications?organizationId={organization.Id}");
         }
         catch (Exception exception)
         {

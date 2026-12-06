@@ -31,6 +31,7 @@ public sealed class ApplicationDbContext(
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<SubscriptionWebhookEvent> SubscriptionWebhookEvents => Set<SubscriptionWebhookEvent>();
     public DbSet<VaultSite> VaultSites => Set<VaultSite>();
+    public DbSet<UserApplicationShortcut> UserApplicationShortcuts => Set<UserApplicationShortcut>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -552,6 +553,18 @@ public sealed class ApplicationDbContext(
             entity.Property(site => site.VerificationStatus).HasMaxLength(32).IsRequired();
             entity.HasOne(site => site.User).WithMany(user => user.VaultSites)
                 .HasForeignKey(site => site.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserApplicationShortcut>(entity =>
+        {
+            entity.HasKey(shortcut => shortcut.Id);
+            entity.HasIndex(shortcut => new { shortcut.UserId, shortcut.Name }).IsUnique();
+            entity.HasIndex(shortcut => new { shortcut.UserId, shortcut.CreatedAt });
+            entity.Property(shortcut => shortcut.Name).HasMaxLength(120).IsRequired();
+            entity.Property(shortcut => shortcut.Description).HasMaxLength(500).IsRequired();
+            entity.Property(shortcut => shortcut.LaunchUrl).HasMaxLength(2048).IsRequired();
+            entity.HasOne(shortcut => shortcut.User).WithMany(user => user.ApplicationShortcuts)
+                .HasForeignKey(shortcut => shortcut.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

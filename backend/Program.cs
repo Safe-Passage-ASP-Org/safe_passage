@@ -811,6 +811,18 @@ using (var scope = app.Services.CreateScope())
                     ON "UserSessions" ("TokenJti");
                 CREATE INDEX IF NOT EXISTS "IX_UserSessions_UserId_DeviceId_RevokedAt"
                     ON "UserSessions" ("UserId", "DeviceId", "RevokedAt");
+                CREATE TABLE IF NOT EXISTS "UserApplicationShortcuts" (
+                    "Id" uuid PRIMARY KEY,
+                    "UserId" uuid NOT NULL REFERENCES "Users" ("Id") ON DELETE CASCADE,
+                    "Name" character varying(120) NOT NULL,
+                    "Description" character varying(500) NOT NULL,
+                    "LaunchUrl" character varying(2048) NOT NULL,
+                    "CreatedAt" timestamp with time zone NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_UserApplicationShortcuts_UserId_Name"
+                    ON "UserApplicationShortcuts" ("UserId", "Name");
+                CREATE INDEX IF NOT EXISTS "IX_UserApplicationShortcuts_UserId_CreatedAt"
+                    ON "UserApplicationShortcuts" ("UserId", "CreatedAt");
                 ALTER TABLE "Users"
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyHash" character varying(64) NULL,
                     ADD COLUMN IF NOT EXISTS "AccountSecretKeyPrefix" character varying(24) NULL,

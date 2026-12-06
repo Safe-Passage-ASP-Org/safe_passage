@@ -1,0 +1,77 @@
+@page "/organization-applications"
+@using SafePassage.Web.Services
+@inject AdminApiClient Api
+
+<PageTitle>Organization Applications – Safe Passage</PageTitle>
+<div class="sp-page-header">
+    <h1 class="sp-page-title">Organization Applications</h1>
+    <p class="sp-page-subtitle">Applications connected to your active Organizations by an Owner or Manager.</p>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <div class="organization-apps-error" role="alert">@Error</div>
+}
+<section class="sp-card organization-app-list">
+    @if (Loading)
+    {
+        <p class="organization-app-state" role="status">Loading Organization applications…</p>
+    }
+    else if (Applications.Count == 0)
+    {
+        <p class="organization-app-state">No applications are connected to your active Organizations yet.</p>
+    }
+    else
+    {
+        @foreach (var application in Applications)
+        {
+            <article class="organization-app-row">
+                @if (!FailedIconIds.Contains(application.Id) && IconUrl(application.LaunchUrl) is { } iconUrl)
+                {
+                    <img class="organization-app-mark" src="@iconUrl" alt="" @onerror="() => FailedIconIds.Add(application.Id)" />
+                }
+                else
+                {
+                    <span class="organization-app-mark">@Mark(application.Name)</span>
+                }
+                <div class="organization-app-copy">
+                    <h2>@application.Name</h2>
+                    <p>@(string.IsNullOrWhiteSpace(application.Description) ? application.Category : application.Description)</p>
+                    <small>Available through: @string.Join(", ", application.OrganizationNames)</small>
+                </div>
+                @if (Uri.TryCreate(application.LaunchUrl, UriKind.Absolute, out var launchUri)
+                    && (launchUri.Scheme == Uri.UriSchemeHttps || launchUri.IsLoopback && launchUri.Scheme == Uri.UriSchemeHttp))
+                {
+                    <a class="organization-app-launch" href="@application.LaunchUrl" target="_blank" rel="noopener noreferrer">Launch <span aria-hidden="true">↗</span></a>
+                }
+                else
+                {
+                    <span class="organization-app-unavailable">Launch unavailable</span>
+                }
+            </article>
+        }
+        <p class="organization-app-note">Organization applications are shared assignments. Ask an Owner or Manager if you need an assignment changed.</p>
+    }
+</section>
+
+<style>
+    .organization-app-list{padding:4px 20px}.organization-app-row{display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid #edf0f2}.organization-app-row:last-of-type{border-bottom:0}.organization-app-mark{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;object-fit:contain;padding:3px;border-radius:7px;background:#e5f2ed;color:#087f75;font-weight:800}.organization-app-copy{min-width:0;flex:1}.organization-app-copy h2{margin:0 0 4px;font-size:15px}.organization-app-copy p{margin:0;color:#64748b;font-size:12px}.organization-app-copy small{display:block;margin-top:5px;color:#64748b;font-size:11px}.organization-app-launch{flex:0 0 auto;padding:8px 12px;border-radius:5px;background:#087f75;color:#fff;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap}.organization-app-launch:hover{background:#066d65}.organization-app-unavailable{color:#64748b;font-size:11px}.organization-app-state,.organization-app-note{padding:20px 0;color:#64748b;font-size:13px}.organization-app-note{border-top:1px solid #edf0f2;margin:0;font-size:11px}.organization-apps-error{padding:11px 14px;border-radius:6px;margin-bottom:14px;background:#fcecea;color:#9d332b;font-size:13px}
+    @@media(max-width:600px){.organization-app-row{align-items:flex-start;flex-wrap:wrap}.organization-app-copy{flex-basis:calc(100% - 60px)}.organization-app-launch,.organization-app-unavailable{margin-left:54px}}
+</style>
+
+@code {
+    private List<OrganizationAccessibleApplication> Applications = [];
+    private readonly HashSet<Guid> FailedIconIds = [];
+    private bool Loading = true;
+    private string Error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Applications = await Api.GetMyOrganizationApplicationsAsync(); }
+        catch (Exception exception) { Error = exception.Message; }
+        finally { Loading = false; }
+    }
+
+    private static string Mark(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    private static string? IconUrl(string? launchUrl) => Uri.TryCreate(launchUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? new Uri(uri.GetLeftPart(UriPartial.Authority) + "/favicon.ico").AbsoluteUri : null;
+}

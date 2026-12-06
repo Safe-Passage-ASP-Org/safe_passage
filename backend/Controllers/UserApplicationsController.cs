@@ -21,17 +21,11 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
         var groupIds = dbContext.UserGroups
             .Where(membership => membership.UserId == userId)
             .Select(membership => membership.GroupId);
-        var organizationIds = dbContext.OrganizationMemberships
-            .Where(membership => membership.UserId == userId
-                && membership.Status == OrganizationMembershipStatus.Active
-                && membership.Organization.IsActive)
-            .Select(membership => membership.OrganizationId);
         var applications = await dbContext.Applications
             .AsNoTracking()
             .Where(application =>
                 application.UserAccess.Any(access => access.UserId == userId)
-                || application.GroupAccess.Any(access => groupIds.Contains(access.GroupId))
-                || application.OrganizationAccess.Any(access => organizationIds.Contains(access.OrganizationId)))
+                || application.GroupAccess.Any(access => groupIds.Contains(access.GroupId)))
             .OrderBy(application => application.Name)
             .Select(application => new AccessibleApplication(
                 application.Id,
@@ -45,6 +39,143 @@ public sealed class UserApplicationsController(ApplicationDbContext dbContext) :
             .ToListAsync(cancellationToken);
 
         return Ok(applications);
+    }
+
+    [HttpGet("mine/organizations")]
+    public async Task<ActionResult<IReadOnlyList<OrganizationAccessibleApplication>>> GetMyOrganizationApplications(
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
+            return Unauthorized();
+
+        var rows = await (
+            from access in dbContext.ApplicationOrganizationAccesses.AsNoTracking()
+            join membership in dbContext.OrganizationMemberships.AsNoTracking()
+                on access.OrganizationId equals membership.OrganizationId
+            where membership.UserId == userId
+                && membership.Status == OrganizationMembershipStatus.Active
+                && membership.Organization.IsActive
+            select new
+            {
+                access.Application.Id,
+                access.Application.Name,
+                access.Application.Description,
+                access.Application.LaunchUrl,
+                access.Application.Category,
+                OrganizationName = membership.Organization.Name
+            }).ToListAsync(cancellationToken);
+
+        var applications = rows
+            .GroupBy(row => new { row.Id, row.Name, row.Description, row.LaunchUrl, row.Category })
+            .OrderBy(group => group.Key.Name)
+            .Select(group => new OrganizationAccessibleApplication(
+                group.Key.Id,
+                group.Key.Name,
+                group.Key.Description,
+                group.Key.LaunchUrl,
+                group.Key.Category,
+                group.Select(row => row.OrganizationName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name).ToList()))
+            .ToList();
+
+        return Ok(applications);
+    }
+
+    [HttpGet("mine/shortcuts")]
+    public async Task<ActionResult<IReadOnlyList<UserApplicationShortcutResponse>>> GetMyShortcuts(CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
+            return Unauthorized();
+
+        var shortcuts = await dbContext.UserApplicationShortcuts.AsNoTracking()
+            .Where(shortcut => shortcut.UserId == userId)
+            .OrderBy(shortcut => shortcut.Name)
+            .Select(shortcut => new UserApplicationShortcutResponse(
+                shortcut.Id, shortcut.Name, shortcut.Description, shortcut.LaunchUrl, shortcut.CreatedAt))
+            .ToListAsync(cancellationToken);
+        return Ok(shortcuts);
+    }
+
+    [HttpPost("mine/shortcuts")]
+    public async Task<ActionResult<UserApplicationShortcutResponse>> AddShortcut(
+        [FromBody] UserApplicationShortcutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
+            return Unauthorized();
+        if (!TryValidateShortcut(request, out var name, out var description, out var launchUrl, out var error))
+            return BadRequest(new { message = error });
+        if (await dbContext.UserApplicationShortcuts.CountAsync(shortcut => shortcut.UserId == userId, cancellationToken) >= 50)
+            return Conflict(new { message = "You can save up to 50 personal application shortcuts." });
+
+        var shortcut = new UserApplicationShortcut
+        {
+            Id = Guid.NewGuid(), UserId = userId, Name = name,
+            Description = description, LaunchUrl = launchUrl, CreatedAt = DateTimeOffset.UtcNow
+        };
+        dbContext.UserApplicationShortcuts.Add(shortcut);
+        try { await dbContext.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "A personal application with this name already exists." });
+        }
+        return Ok(new UserApplicationShortcutResponse(shortcut.Id, shortcut.Name, shortcut.Description, shortcut.LaunchUrl, shortcut.CreatedAt));
+    }
+
+    [HttpPut("mine/shortcuts/{id:guid}")]
+    public async Task<ActionResult<UserApplicationShortcutResponse>> UpdateShortcut(
+        Guid id,
+        [FromBody] UserApplicationShortcutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
+            return Unauthorized();
+        if (!TryValidateShortcut(request, out var name, out var description, out var launchUrl, out var error))
+            return BadRequest(new { message = error });
+
+        var shortcut = await dbContext.UserApplicationShortcuts.SingleOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.UserId == userId, cancellationToken);
+        if (shortcut is null) return NotFound();
+        shortcut.Name = name;
+        shortcut.Description = description;
+        shortcut.LaunchUrl = launchUrl;
+        try { await dbContext.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "A personal application with this name already exists." });
+        }
+        return Ok(new UserApplicationShortcutResponse(shortcut.Id, shortcut.Name, shortcut.Description, shortcut.LaunchUrl, shortcut.CreatedAt));
+    }
+
+    [HttpDelete("mine/shortcuts/{id:guid}")]
+    public async Task<IActionResult> RemoveShortcut(Guid id, CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId) || !await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken))
+            return Unauthorized();
+        var shortcut = await dbContext.UserApplicationShortcuts.SingleOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.UserId == userId, cancellationToken);
+        if (shortcut is null) return NotFound();
+        dbContext.UserApplicationShortcuts.Remove(shortcut);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private static bool TryValidateShortcut(
+        UserApplicationShortcutRequest? request,
+        out string name,
+        out string description,
+        out string launchUrl,
+        out string error)
+    {
+        name = request?.Name?.Trim() ?? string.Empty;
+        description = request?.Description?.Trim() ?? string.Empty;
+        launchUrl = request?.LaunchUrl?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > 120) { error = "Application name is required and must be 120 characters or fewer."; return false; }
+        if (description.Length > 500) { error = "Description must be 500 characters or fewer."; return false; }
+        if (!Uri.TryCreate(launchUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && !(uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)))
+        { error = "Application URL must use HTTPS. HTTP is allowed only for localhost development."; return false; }
+        error = string.Empty;
+        return true;
     }
 
     [HttpGet("catalog")]
@@ -143,6 +274,10 @@ public sealed record AccessibleApplication(
     string AutoFillUsername,
     bool HasAutoFillPassword,
     bool UsesSafePassageNativeAuthentication = false);
+public sealed record OrganizationAccessibleApplication(
+    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames);
+public sealed record UserApplicationShortcutRequest(string? Name, string? Description, string? LaunchUrl);
+public sealed record UserApplicationShortcutResponse(Guid Id, string Name, string Description, string LaunchUrl, DateTimeOffset CreatedAt);
     public sealed record CatalogApplication(Guid Id, string Name, string Description, string LaunchUrl, bool IsAssigned, bool AllowAccessRequests, string? RequestStatus);
     public sealed record MyAccessRequest(Guid Id, Guid ApplicationId, string ApplicationName, string Status, string Reason, DateTimeOffset RequestedAt, DateTimeOffset? ReviewedAt, string? DecisionNote);
 }

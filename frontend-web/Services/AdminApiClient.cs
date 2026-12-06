@@ -607,6 +607,31 @@ public sealed class AdminApiClient(HttpClient http)
     public async Task<List<AccessibleApplication>> GetMyApplicationsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AccessibleApplication>>("api/applications/mine", cancellationToken) ?? [];
 
+    public async Task<List<OrganizationAccessibleApplication>> GetMyOrganizationApplicationsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<OrganizationAccessibleApplication>>("api/applications/mine/organizations", cancellationToken) ?? [];
+
+    public async Task<List<UserApplicationShortcut>> GetMyApplicationShortcutsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<UserApplicationShortcut>>("api/applications/mine/shortcuts", cancellationToken) ?? [];
+
+    public async Task<UserApplicationShortcut> SaveMyApplicationShortcutAsync(
+        UserApplicationShortcutForm shortcut,
+        Guid? id = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = id is null
+            ? await http.PostAsJsonAsync("api/applications/mine/shortcuts", shortcut, cancellationToken)
+            : await http.PutAsJsonAsync($"api/applications/mine/shortcuts/{id}", shortcut, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<UserApplicationShortcut>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("The application shortcut response was empty.");
+    }
+
+    public async Task RemoveMyApplicationShortcutAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.DeleteAsync($"api/applications/mine/shortcuts/{id}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<List<UserNotification>> GetMyNotificationsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<UserNotification>>("api/notifications", cancellationToken) ?? [];
 
@@ -1172,6 +1197,10 @@ public sealed record AccessibleApplication(
     string AutoFillUsername = "",
     bool HasAutoFillPassword = false,
     bool UsesSafePassageNativeAuthentication = false);
+public sealed record OrganizationAccessibleApplication(
+    Guid Id, string Name, string Description, string LaunchUrl, string Category, IReadOnlyList<string> OrganizationNames);
+public sealed record UserApplicationShortcut(Guid Id, string Name, string Description, string LaunchUrl, DateTimeOffset CreatedAt);
+public sealed class UserApplicationShortcutForm { public string Name { get; set; } = ""; public string Description { get; set; } = ""; public string LaunchUrl { get; set; } = ""; }
 public sealed record VaultSiteSummary(Guid Id, string Name, string LoginUrl, string Origin, string Category, string Description,
     string AutoFillUsername, bool HasPassword, bool HasTotpSecret, string VerificationStatus, DateTimeOffset CreatedAt,
     bool LockedByPlan = false, bool CanGenerateTotpCode = false);

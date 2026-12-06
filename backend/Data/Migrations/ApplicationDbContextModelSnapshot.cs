@@ -997,6 +997,20 @@ namespace SafePassage.Api.Data.Migrations
                     b.ToTable("VaultSites");
                 });
 
+            modelBuilder.Entity("SafePassage.Api.Models.UserApplicationShortcut", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT");
+                    b.Property<string>("Description").IsRequired().HasMaxLength(500).HasColumnType("TEXT");
+                    b.Property<string>("LaunchUrl").IsRequired().HasMaxLength(2048).HasColumnType("TEXT");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("TEXT");
+                    b.Property<Guid>("UserId").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("UserId", "CreatedAt");
+                    b.HasIndex("UserId", "Name").IsUnique();
+                    b.ToTable("UserApplicationShortcuts");
+                });
+
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
                 {
                     b.HasOne("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", "Application")
@@ -1075,6 +1089,16 @@ namespace SafePassage.Api.Data.Migrations
                 {
                     b.HasOne("SafePassage.Api.Models.User", "User")
                         .WithMany("VaultSites")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SafePassage.Api.Models.UserApplicationShortcut", b =>
+                {
+                    b.HasOne("SafePassage.Api.Models.User", "User")
+                        .WithMany("ApplicationShortcuts")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1253,6 +1277,8 @@ namespace SafePassage.Api.Data.Migrations
                     b.Navigation("ApplicationAccess");
 
                     b.Navigation("ApplicationAccessRequests");
+
+                    b.Navigation("ApplicationShortcuts");
 
                     b.Navigation("Devices");
 

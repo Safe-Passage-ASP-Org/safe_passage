@@ -210,6 +210,13 @@ a { color: inherit; text-decoration: none; }
     font-weight: 600;
 }
 .sp-nav-link.active svg { opacity: 1; }
+.sp-nav-parent { width: 100%; border-top: 0; border-right: 0; border-bottom: 0; background: transparent; text-align: left; font-family: inherit; }
+.sp-nav-parent .sp-nav-chevron { margin-left: auto; opacity: .65; transition: transform .15s ease; }
+.sp-nav-parent.expanded .sp-nav-chevron { transform: rotate(180deg); }
+.sp-nav-submenu { display: flex; flex-direction: column; gap: 2px; padding: 3px 8px 8px 35px; }
+.sp-nav-sublink { display: block; padding: 8px 10px; border-radius: 5px; color: var(--sp-sidebar-text); font-size: .8rem; line-height: 1.35; text-decoration: none; }
+.sp-nav-sublink:hover { background: rgba(255,255,255,.05); color: #e2e8f0; }
+.sp-nav-sublink.active { background: rgba(14,165,233,.12); color: var(--sp-accent); font-weight: 600; }
 
 /* Alert badge on nav link */
 .sp-nav-badge {

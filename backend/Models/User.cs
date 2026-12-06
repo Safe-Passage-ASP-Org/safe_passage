@@ -28,4 +28,5 @@ public sealed class User
     public ICollection<ApplicationAccessRequest> ApplicationAccessRequests { get; set; } = new List<ApplicationAccessRequest>();
     public ICollection<UserSubscription> Subscriptions { get; set; } = new List<UserSubscription>();
     public ICollection<VaultSite> VaultSites { get; set; } = new List<VaultSite>();
+    public ICollection<UserApplicationShortcut> ApplicationShortcuts { get; set; } = new List<UserApplicationShortcut>();
 }
