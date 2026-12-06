@@ -30,13 +30,16 @@
         <span>Organizations</span>
     </NavLink>
 
-    <NavLink class="sp-nav-link" href="organizations/create">
-        <span>Create Organization</span>
-    </NavLink>
+    @if (!Api.IsAdministrator)
+    {
+        <NavLink class="sp-nav-link" href="organizations/create">
+            <span>Create Organization</span>
+        </NavLink>
 
-    <NavLink class="sp-nav-link" href="organization-applications">
-        <span>Organization Applications</span>
-    </NavLink>
+        <NavLink class="sp-nav-link" href="organization-applications">
+            <span>Organization Applications</span>
+        </NavLink>
+    }
 
     @if (Api.IsAdministrator)
     {
