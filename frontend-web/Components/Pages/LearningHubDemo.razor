@@ -2,7 +2,13 @@
 @layout AuthLayout
 @using SafePassage.Web.Components.Shared
 
-<DemoAppShell ApplicationId="@ApplicationId" ApplicationName="Learning Hub" IconPath="/icons/learning-hub.svg"
+<PageTitle>Learning Hub</PageTitle>
+<HeadContent>
+    <link rel="icon" type="image/svg+xml" href="/icons/learning-hub.svg" />
+    <meta name="theme-color" content="#6b3e91" />
+</HeadContent>
+
+<DemoAppShell ApplicationId="@ApplicationId" ApplicationName="Learning Hub"
               Initials="LH" Accent="#6b3e91" AccentSoft="#f1eafb" SectionLabel="LEARNING HUB · LH / 03"
               WorkspaceTitle="Your learning dashboard" LoginHeading="Keep learning securely."
               LoginDescription="Sign in with your Safe Passage account to access this fictional learning portal." LockMark="L">

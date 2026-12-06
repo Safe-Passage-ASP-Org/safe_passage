@@ -2,7 +2,13 @@
 @layout AuthLayout
 @using SafePassage.Web.Components.Shared
 
-<DemoAppShell ApplicationId="@ApplicationId" ApplicationName="Team Workspace" IconPath="/icons/team-workspace.svg"
+<PageTitle>Team Workspace</PageTitle>
+<HeadContent>
+    <link rel="icon" type="image/svg+xml" href="/icons/team-workspace.svg" />
+    <meta name="theme-color" content="#3157a4" />
+</HeadContent>
+
+<DemoAppShell ApplicationId="@ApplicationId" ApplicationName="Team Workspace"
               Initials="TW" Accent="#3157a4" AccentSoft="#e8eefb" SectionLabel="TEAM WORKSPACE · TW / 02"
               WorkspaceTitle="Project overview" LoginHeading="Work together securely."
               LoginDescription="Sign in with your Safe Passage account to open this fictional team workspace.">
